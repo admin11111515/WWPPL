@@ -111,7 +111,7 @@ const allTags = [...new Set(albums.flatMap((a) => a.tags || []))].sort();
                 这块默认是 hidden、由脚本切显隐 —— 画布挂载时尺寸为 0 不会画，
                 等它真的显示出来 ResizeObserver 会把它叫醒。 */}
             <div class="relative w-40 h-28">
-              <AmbientScene scene="fireflies" interactive opacity={0.9} />
+              <AmbientScene scene="fireflies" interactive opacity={0.85} />
             </div>
             <Icon is:inline name="fluent-color:search-visual-24" class="text-4xl mb-3" />
             <div class="text-sm">{i18n(I18nKey.searchNoResults)}</div>
@@ -122,7 +122,7 @@ const allTags = [...new Set(albums.flatMap((a) => a.tags || []))].sort();
           {/* 萤火铺满整块空区（而不是中间一个小方块）：
               实测小方块飘着几颗暖点时，读起来像卡上落了灰；铺满之后才像「这个区域是活的」。
               内容要 relative z-10 才盖得住它。 */}
-          <AmbientScene scene="fireflies" interactive opacity={0.7} />
+          <AmbientScene scene="fireflies" interactive opacity={0.85} />
           <Icon is:inline name="fluent-color:image-24" class="relative z-10 text-6xl mb-4 opacity-50" />
           <p class="relative z-10 text-lg">{i18n(I18nKey.galleryNoAlbums)}</p>
           <a

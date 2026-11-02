@@ -1664,8 +1664,15 @@ html:not(.admin-authed) #admin-main {
 /* 核对期间给一句话，别让人对着纯白发呆。
    ⚠️ 排除登录页：登录页本来就要给访客看，盖上就没法输密码了。
    （`#login-page` 只有 /admin/ 首页有；`:has()` 现代浏览器都支持，
-    本项目本来就在用 oklch/color-mix 这一档的新特性。） */
-html:not(.admin-authed) body:not(:has(#login-page))::before {
+    本项目本来就在用 oklch/color-mix 这一档的新特性。）
+   ⚠️⚠️ **必须限定 `body:has(#admin-main)`**（2026-11-03 补）：
+   原来这条只判 `html:not(.admin-authed)` —— 而前台页面**没有** `admin-authed`
+   这个类（它只由后台闸门脚本来加），于是只要那个页面碰巧加载了这份 CSS，
+   整页就会被一块 fixed 遮罩盖住、中间写着「正在核对登录状态…」。
+   `/posts/<分类>/<slug>/` 正是这种情况：它加载了 admin.*.css（Vite 分块的结果，
+   首页/归档/404 都没有），所以站长一点进文章就看到这句话、整页点不动。
+   后台页一定有 `#admin-main`，前台一定没有 —— 用这个当判据，漏不出去。 */
+html:not(.admin-authed) body:has(#admin-main):not(:has(#login-page))::before {
 	content: "正在核对登录状态…";
 	position: fixed;
 	inset: 0;

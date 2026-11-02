@@ -1,0 +1,126 @@
+---
+/**
+ * 点击涟漪（全站，纯装饰）
+ *
+ * 点哪里，哪里就荡开两圈很淡的波纹 —— 给"点到了"一个即时的视觉回应。
+ * 不挡点击（`pointer-events: none`）、不改布局、不进无障碍树（`aria-hidden`）。
+ *
+ * 为什么单独一个组件、不塞进 ambient-scene.ts：
+ *   · 那三个场景是「一块 canvas 画在一个盒子里」，由 IntersectionObserver 决定画不画；
+ *   · 这个是「整屏一层 + 监听整个文档」，生命周期完全不同（没人点就一直不画）。
+ *   混在一起只会让两边都别扭。
+ *
+ * 三道闸和那三个场景一致：
+ *   ① `prefers-reduced-motion: reduce` → 整个不启用（连监听都不挂）；
+ *   ② 没有活跃波纹时**停掉 rAF**（不白烧电，一屏静止时是 0 帧）；
+ *   ③ DPR 封顶 2。
+ *
+ * ⚠️ 颜色取 canvas 自己的 `color`（CSS 里写成 var(--primary)），换色相/明暗自动跟随。
+ */
+---
+
+<canvas class="ww-ripple-layer" aria-hidden="true"></canvas>
+
+<style>
+  .ww-ripple-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 9990;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    color: var(--primary);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ww-ripple-layer {
+      display: none;
+    }
+  }
+</style>
+
+<script>
+  const canvas = document.querySelector<HTMLCanvasElement>(".ww-ripple-layer");
+
+  if (canvas && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const ctx = canvas.getContext("2d");
+    const waves: { x: number; y: number; t0: number }[] = [];
+    const DURATION = 900; // 一圈从生到灭的毫秒数
+    const MAX_R = 170; // 最大半径（px）
+    let raf = 0;
+    let dpr = 1;
+
+    const fit = () => {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    const color = () => {
+      if (!ctx) return "currentColor";
+      const raw = getComputedStyle(canvas).color;
+      ctx.save();
+      ctx.fillStyle = raw;
+      const v = String(ctx.fillStyle);
+      ctx.restore();
+      return v || raw;
+    };
+
+    const frame = () => {
+      raf = 0;
+      if (!ctx) return;
+      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      const now = performance.now();
+      const tint = color();
+
+      for (let i = waves.length - 1; i >= 0; i--) {
+        const w = waves[i];
+        const age = (now - w.t0) / DURATION;
+        if (age >= 1) {
+          waves.splice(i, 1);
+          continue;
+        }
+        // 两圈错开 0.18 个周期：外面那圈大而淡，里面那圈小而实
+        for (let k = 0; k < 2; k++) {
+          const a = age - k * 0.18;
+          if (a <= 0) continue;
+          const r = 12 + a * MAX_R;
+          const alpha = (1 - a) * (k === 0 ? 0.22 : 0.12);
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, alpha);
+          ctx.strokeStyle = tint;
+          ctx.lineWidth = k === 0 ? 1.6 : 1;
+          ctx.beginPath();
+          ctx.arc(w.x, w.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      if (waves.length) raf = requestAnimationFrame(frame);
+      else if (ctx) ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    };
+
+    const kick = () => {
+      if (!raf) raf = requestAnimationFrame(frame);
+    };
+
+    document.addEventListener(
+      "pointerdown",
+      (e) => {
+        // 只认主键/触摸，别让右键菜单也荡一下
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        waves.push({ x: e.clientX, y: e.clientY, t0: performance.now() });
+        if (waves.length > 6) waves.shift(); // 连点时别堆太多
+        kick();
+      },
+      { capture: true, passive: true },
+    );
+
+    window.addEventListener("resize", fit, { passive: true });
+    fit();
+  }
+</script>

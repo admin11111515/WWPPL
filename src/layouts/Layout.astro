@@ -7,6 +7,7 @@ import CopyMessage from "@components/common/CopyMessage.svelte"; //复制内容�
 import FancyboxManager from "@components/features/FancyboxManager.astro";
 import FontManager from "@components/features/FontManager.astro";
 import MusicManager from "@components/features/MusicManager.astro";
+import ClickRipple from "@components/features/ClickRipple.astro";
 import SakuraEffect from "@components/features/SakuraEffect.astro";
 import ScrollProgressBar from "@components/features/ScrollProgressBar.astro";
 import TitleChange from "@components/features/TitleChange.astro"; //网页标题切换组件
@@ -667,6 +668,9 @@ const siteLang = lang.replace("_", "-");
 
     <!-- Sakura Effect -->
     <SakuraEffect />
+
+    <!-- 点击涟漪：点哪儿荡哪儿，给"点到了"一个即时回应（纯装饰，不挡点击） -->
+    <ClickRipple />
 
     <!-- Fancybox Manager -->
     <FancyboxManager />
