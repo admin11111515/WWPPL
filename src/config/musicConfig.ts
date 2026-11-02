@@ -37,7 +37,8 @@ export const musicPlayerConfig: MusicPlayerConfig = {
 	// ⚠️ 这里原来放着 `meting: { api / fallbackApis }`（i-meto → injahow → moeyao
 	// 三个第三方主机，用来在运行时拉歌单）。2026-10-01 已整块删除：站点只有
 	// music.json 一套音源，不再依赖任何运行时第三方接口。
-	// 需要更新歌单仍走 `pnpm prefetch:music`（那个脚本自带源列表，与本配置无关）。
+	// 需要更新歌单仍走 `pnpm prefetch:music` —— 那个脚本自带接口模板，与本配置无关；
+	// 歌单清单（抓哪几个歌单）在 `src/data/musicPlaylists.json`，不在本文件里。
 
 	// 本地音乐配置（当 mode 为 'local' 时使用）
 	// 1. 支持传入歌词文件的路径

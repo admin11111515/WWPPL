@@ -1,4 +1,5 @@
 import type { SiteConfig } from "@/types/siteConfig";
+import musicPlaylistsJson from "../data/musicPlaylists.json";
 import { appearance } from "./appearance";
 import { siteInfo } from "./siteInfo";
 
@@ -287,9 +288,16 @@ export const siteConfig: SiteConfig = {
 	// 音乐配置
 	music: {
 		// 歌单配置
-		// id: 网易云歌单ID（歌单页面URL中的数字）
-		// name: 显示名称
-		// server: "netease" 网易云 / "tencent" QQ音乐
-		playlists: [{ id: "18126719128", name: "我喜欢的音乐", server: "netease" }],
+		// ⚠️ 唯一数据源是 `src/data/musicPlaylists.json`（2026-11-03 收敛过来的）。
+		// 以前这份清单只写在这里，而 `scripts/prefetch-music.mjs` 却去 `musicConfig.ts` 里
+		// 用正则抠歌单 id —— 2026-10-01 那段 meting 配置被删掉之后，脚本就再也找不到 id，
+		// `pnpm prefetch:music` 直接报「没能从 musicConfig.ts 里读到歌单 id」退出。
+		// 现在两边都读同一个 JSON：改歌单只改一个地方，脚本也读得到。
+		//
+		// 字段：id=歌单 ID（歌单链接里那串数字）· name=显示名 · server=netease/tencent
+		//      enable=false 只是不显示/不抓取，不删条目。
+		playlists: musicPlaylistsJson
+			.filter((p) => p.enable !== false)
+			.map((p) => ({ id: p.id, name: p.name, server: p.server })),
 	},
 };
