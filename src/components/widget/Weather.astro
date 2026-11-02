@@ -14,7 +14,11 @@ const { class: className, style, city, adcode, extended = true } = Astro.props;
 
 // 缓存键名
 const CACHE_KEY = "weather_data_cache";
-const CACHE_DURATION = 30 * 60 * 1000; // 30分钟缓存
+// 缓存 3 小时（原来 30 分钟）。
+// 原因：主接口 uapis.cn 是按访客 IP 记额度的（1500 积分/月、查一次 2 积分 ≈ 750 次/月，
+// 摊下来每天只有 25 次）。30 分钟一刷的话，一个有点流量的博客几天就把一个月额度打光，
+// 之后所有访客只能看到「上次成功的数据」。3 小时对「今天多少度」够用，消耗降到约 1/6。
+const CACHE_DURATION = 3 * 60 * 60 * 1000;
 
 const COLLAPSED_HEIGHT = "9rem";
 ---
@@ -581,13 +585,19 @@ const COLLAPSED_HEIGHT = "9rem";
 
 <script is:inline define:vars={{ city, adcode, CACHE_KEY, CACHE_DURATION, extended }}>
 	(function () {
-		// 外部依赖：天气数据来自第三方 uapis.cn，浏览器直连。
-		// 它挂了或超时时，下面的 catch 会让卡片停在「加载失败」的样子，
-		// 页面其余部分照常，不会卡住渲染。换本地数据源的话，改这一个常量即可。
+		// 天气数据有两个来源，主挂了立刻换备：
+		//   ① 主：uapis.cn —— 中文天气描述 + 空气质量 + 按访客 IP 自动定位，但按月记额度（见下面）。
+		//   ② 备：IP 定位（ipwho.is / api.ipapi.is 轮着试，哪家先成用哪家）+ open-meteo.com 取天气。
+		//      三家都免 key、都返回 `Access-Control-Allow-Origin: *`，实测 200 / 0.6~2.7s。
+		//      open-meteo 只认经纬度、不做 IP 定位，所以要先把访客 IP 换成坐标；
+		//      定位结果存 30 天，之后就只剩 open-meteo 一个请求。
+		//      代价：备源没有 AQI，也拿不到中文城市名（显示 ipwho.is 给的英文地名）。
 		const API_URL = "https://uapis.cn/api/v1/misc/weather?";
+		const OM_URL = "https://api.open-meteo.com/v1/forecast";
 
-		// 请求超时上限：上游不回，别让卡片一直转圈
-		const TIMEOUT_MS = 8000;
+		// 单次请求超时 3.5 秒。三个环节（主源 / 定位 / 备源天气）加起来最坏 ~10 秒，
+		// 这已经是「卡片一直转圈」能忍的上限了，再长访客就走了。
+		const TIMEOUT_MS = 3500;
 
 		// ⚠️ 这个组件一页会渲染两份（桌面右栏 + 移动底栏），且每一份都自带一份本脚本。
 		// 上游 uapis.cn 的访客额度按「网络出口 IP」记：1500 积分/月，天气接口 2 积分/次
@@ -596,7 +606,7 @@ const COLLAPSED_HEIGHT = "9rem";
 		// 实测首页 3 次、每次站内跳转再 +4 次，且并发发出去正好打满 4 次/秒 ——
 		// 于是「月额度还剩着也会偶发 429」。所以这里必须做三件事：
 		//   ① 每份脚本只认领「紧挨着自己的那一个」实例，实例另有 initialized 标记兜底；
-		//   ② 同参数只发一次请求（in-flight 去重），结果缓存 30 分钟（内存 + localStorage）；
+		//   ② 同参数只发一次请求（in-flight 去重），结果缓存 3 小时（内存 + localStorage）；
 		//   ③ 请求加超时。
 		// 跨脚本共享的状态挂 window：swup 换页不换 window，所以站内跳转后同样命中缓存。
 		const shared = (window.__wwWeatherShared = window.__wwWeatherShared || {
@@ -669,7 +679,203 @@ const COLLAPSED_HEIGHT = "9rem";
 			return API_URL + params.toString();
 		}
 
-		// 取天气：内存 → localStorage → 网络；同一参数的并发调用只发一次请求
+		// ───────────────────────── 备用数据源 ─────────────────────────
+		// open-meteo 的 WMO 天气代码 → 卡片认识的那套「天气描述 + 图标号」。
+		// 图标号沿用 uapis 的编号（100 晴 / 101 多云 / 202 大雨 …），
+		// 这样 updateUI 里的图标映射一行都不用改。
+		const WMO = {
+			0: ["晴", "100"],
+			1: ["晴间多云", "103"],
+			2: ["多云", "101"],
+			3: ["阴", "104"],
+			45: ["雾", "104"],
+			48: ["雾凇", "104"],
+			51: ["毛毛雨", "201"],
+			53: ["毛毛雨", "201"],
+			55: ["毛毛雨", "201"],
+			56: ["冻雨", "204"],
+			57: ["冻雨", "204"],
+			61: ["小雨", "203"],
+			63: ["中雨", "203"],
+			65: ["大雨", "202"],
+			66: ["冻雨", "204"],
+			67: ["冻雨", "204"],
+			71: ["小雪", "207"],
+			73: ["中雪", "207"],
+			75: ["大雪", "207"],
+			77: ["米雪", "207"],
+			80: ["阵雨", "205"],
+			81: ["阵雨", "205"],
+			82: ["强阵雨", "205"],
+			85: ["阵雪", "207"],
+			86: ["阵雪", "207"],
+			95: ["雷阵雨", "206"],
+			96: ["雷阵雨伴冰雹", "210"],
+			99: ["雷阵雨伴冰雹", "210"],
+		};
+
+		function degToDir(deg) {
+			const dirs = ["北", "东北", "东", "东南", "南", "西南", "西", "西北"];
+			return dirs[Math.round(((Number(deg) || 0) % 360) / 45) % 8];
+		}
+
+		/** km/h → 蒲福风级（取整），对上 uapis 的「3级」这种写法 */
+		function windLevel(kmh) {
+			const v = Number(kmh) || 0;
+			const bounds = [1, 5, 11, 19, 28, 38, 49, 61, 74, 88, 102, 117];
+			let lv = 0;
+			while (lv < bounds.length && v > bounds[lv]) lv++;
+			return `${lv}级`;
+		}
+
+		const hhmm = (iso) => (typeof iso === "string" && iso.length >= 16 ? iso.slice(11, 16) : "--:--");
+
+		/** 把 open-meteo 的形状掰成 uapis 的样子，好让 updateUI 不用改 */
+		function normalizeOm(geo, om) {
+			const cur = om.current || {};
+			const day = om.daily || {};
+			const pick = (arr, i) => (Array.isArray(arr) ? arr[i] : undefined);
+			const w = WMO[cur.weather_code] || ["未知", "104"];
+			const visK = typeof cur.visibility === "number" ? Math.round(cur.visibility / 100) / 10 : null;
+			return {
+				city: geo.city || geo.region || "当前位置",
+				district: geo.cc && geo.cc !== "CN" ? geo.country : "",
+				temperature: Math.round(Number(cur.temperature_2m)),
+				weather: w[0],
+				weather_icon: w[1],
+				wind_direction: `${degToDir(cur.wind_direction_10m)}风`,
+				wind_power: windLevel(cur.wind_speed_10m),
+				humidity: cur.relative_humidity_2m,
+				// 把「用的哪家」写在时间那一行，访客能看出这是备源、不是实时主源
+				report_time: `备用数据源 · ${hhmm(cur.time)}`,
+				temp_max: pick(day.temperature_2m_max, 0),
+				temp_min: pick(day.temperature_2m_min, 0),
+				forecast: [
+					{
+						sunrise: hhmm(pick(day.sunrise, 0)),
+						sunset: hhmm(pick(day.sunset, 0)),
+						pop: pick(day.precipitation_probability_max, 0),
+					},
+				],
+				feels_like: cur.apparent_temperature == null ? null : Math.round(Number(cur.apparent_temperature)),
+				visibility: visK,
+				pressure: cur.surface_pressure == null ? null : Math.round(Number(cur.surface_pressure)),
+				uv: pick(day.uv_index_max, 0),
+				precipitation: cur.precipitation,
+				cloud: cur.cloud_cover,
+				// 备源没有空气质量，UI 那边会显示 "--"
+				aqi: null,
+				aqi_category: null,
+				aqi_level: null,
+				air_pollutants: null,
+			};
+		}
+
+		function fetchJson(url, ms) {
+			const controller = new AbortController();
+			const timer = setTimeout(() => controller.abort(), ms);
+			return fetch(url, { signal: controller.signal })
+				.then((r) => {
+					if (!r.ok) throw new Error(`HTTP ${r.status}`);
+					return r.json();
+				})
+				.finally(() => clearTimeout(timer));
+		}
+
+		// IP → 经纬度。两家轮着试：单独一家很容易吃 429
+		// （实测 ipwho.is 在短时间内连打几次就回 429，我自己的核验脚本就撞上过）。
+		const GEO_PROVIDERS = [
+			{
+				url: "https://ipwho.is/",
+				pick: (j) =>
+					j && j.success !== false && j.latitude != null
+						? { lat: j.latitude, lon: j.longitude, city: j.city, region: j.region, country: j.country, cc: j.country_code }
+						: null,
+			},
+			{
+				url: "https://api.ipapi.is/",
+				pick: (j) =>
+					j && j.lat != null
+						? { lat: j.lat, lon: j.lon, city: j.city, region: j.region, country: j.country, cc: j.country }
+						: null,
+			},
+		];
+
+		/** 坐标存 30 天：同一个网络下只要定位成功过一次，以后走备源就只剩一个请求 */
+		const GEO_KEY = CACHE_KEY + "#geo";
+		function readCoords() {
+			try {
+				const raw = localStorage.getItem(GEO_KEY);
+				if (!raw) return null;
+				const o = JSON.parse(raw);
+				if (!o || o.lat == null || o.lon == null) return null;
+				if (Date.now() - (o.at || 0) > 30 * 24 * 3600 * 1000) return null;
+				return o;
+			} catch {
+				return null;
+			}
+		}
+
+		async function getCoords() {
+			const cached = readCoords();
+			if (cached) return cached;
+			let lastErr = null;
+			for (const p of GEO_PROVIDERS) {
+				try {
+					const j = await fetchJson(p.url, TIMEOUT_MS);
+					const c = p.pick(j);
+					if (!c) throw new Error("字段不全");
+					const saved = Object.assign({ at: Date.now() }, c);
+					try {
+						localStorage.setItem(GEO_KEY, JSON.stringify(saved));
+					} catch {}
+					return saved;
+				} catch (e) {
+					lastErr = e;
+				}
+			}
+			throw lastErr || new Error("定位失败");
+		}
+
+		/** 主：uapis.cn */
+		async function fetchPrimary() {
+			const data = await fetchJson(buildUrl(), TIMEOUT_MS);
+			if (!data || data.temperature == null) throw new Error("返回内容不完整");
+			return data;
+		}
+
+		/** 备：IP 定位换经纬度 → open-meteo 取天气 */
+		async function fetchFallback() {
+			const geo = await getCoords();
+			const qs = new URLSearchParams({
+				latitude: String(geo.lat),
+				longitude: String(geo.lon),
+				current:
+					"temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,cloud_cover,surface_pressure,wind_speed_10m,wind_direction_10m,visibility",
+				daily:
+					"temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max,uv_index_max",
+				timezone: "auto",
+				forecast_days: "1",
+			});
+			const om = await fetchJson(`${OM_URL}?${qs.toString()}`, TIMEOUT_MS);
+			if (!om || !om.current || om.error) throw new Error("备源返回异常");
+			return normalizeOm(geo, om);
+		}
+
+		/** 先主后备，一个挂了立刻换另一个；两家都不行才抛 */
+		async function fetchAny() {
+			try {
+				return await fetchPrimary();
+			} catch (e1) {
+				try {
+					return await fetchFallback();
+				} catch (e2) {
+					throw new Error(`主源 ${e1 && e1.message} / 备源 ${e2 && e2.message}`);
+				}
+			}
+		}
+
+		// 取天气：内存 → localStorage → 网络（主→备）；同一参数的并发调用只发一次请求
 		function getWeather() {
 			const key = cacheKey();
 
@@ -689,19 +895,12 @@ const COLLAPSED_HEIGHT = "9rem";
 			}
 
 			const pending = (async () => {
-				const controller = new AbortController();
-				const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 				try {
-					const response = await fetch(buildUrl(), { signal: controller.signal });
-					if (!response.ok) {
-						throw new Error(`请求失败: ${response.status}`);
-					}
-					const data = await response.json();
+					const data = await fetchAny();
 					shared.cache[key] = { data, at: Date.now() };
 					writeStore(key, data);
 					return data;
 				} finally {
-					clearTimeout(timer);
 					delete shared.inflight[key];
 				}
 			})();
@@ -857,32 +1056,25 @@ const COLLAPSED_HEIGHT = "9rem";
 				//   ① 自动重试一次（上游那点是偶发 429/超时，隔一秒多半就过了）
 				//   ② 仍然失败 → 用**上次成功那一次**的数据顶上（卡片不空，也不会误当成实时）
 				//   ③ 文案全中文，并说清现在看到的是什么
-				for (let attempt = 0; attempt < 2; attempt++) {
-					try {
-						const data = await getWeather();
-						updateUI(container, data);
+				// ⚠️ 只试一次（原来试两次，中间隔 1.2 秒）。
+				// 因为「一次」现在本身就包含主源 → 定位 → 备源两个环节，最坏 ~10 秒；
+				// 再乘二就是 20 多秒的转圈，访客早走了。真要重试，卡片上有「重试」按钮。
+				try {
+					const data = await getWeather();
+					updateUI(container, data);
+					return;
+				} catch (e) {
+					const stale = readLastGood();
+					if (stale) {
+						updateUI(container, stale);
+						updateUI(container, null, "天气服务连不上，下面是上次成功获取的数据");
 						return;
-					} catch (e) {
-						if (attempt === 0) {
-							await new Promise((r) => setTimeout(r, 1200));
-							continue;
-						}
-						const stale = readLastGood();
-						if (stale) {
-							updateUI(container, stale);
-							updateUI(
-								container,
-								null,
-								"天气服务连不上，下面是上次成功获取的数据",
-							);
-							return;
-						}
-						const msg =
-							e && e.name === "AbortError"
-								? "天气服务响应太慢，稍后再试"
-								: "天气服务暂时连不上，点「重试」再拉一次";
-						updateUI(container, null, msg);
 					}
+					const msg =
+						e && e.name === "AbortError"
+							? "天气服务响应太慢，稍后再试"
+							: "天气服务暂时连不上，点「重试」再拉一次";
+					updateUI(container, null, msg);
 				}
 			}
 
@@ -899,6 +1091,12 @@ const COLLAPSED_HEIGHT = "9rem";
 					loadWeather();
 				});
 			}
+
+			// 顺手把坐标弄到手（存 30 天）：等主源真挂了、要切备源时就不用再花 3.5 秒定位。
+			// 延迟 2.5 秒发，别跟主源请求抢带宽；失败无所谓，备源真要用时会自己再试。
+			setTimeout(() => {
+				getCoords().catch(() => {});
+			}, 2500);
 
 			// 自动加载天气数据
 			loadWeather();
