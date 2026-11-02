@@ -1,6 +1,7 @@
 ---
 import { getSortedPostsList } from "@utils/content-utils";
 import { Icon } from "astro-icon/components";
+import AmbientScene from "@/components/features/AmbientScene.astro";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import MainGridLayout from "@/layouts/MainGridLayout.astro";
@@ -15,6 +16,14 @@ const recentPosts = (await getSortedPostsList()).slice(0, 5);
 <MainGridLayout hasVisibleTitle title={i18n(I18nKey.notFound)} description={i18n(I18nKey.notFoundDescription)}>
     <div class="flex w-full rounded-(--radius-large) overflow-hidden relative min-h-96">
         <div class="card-base z-10 px-6 md:px-9 py-12 relative w-full flex flex-col items-center justify-center text-center">
+            {/* 一笔画：一条线慢慢画出山、太阳和一个举着手的人 —— 「在找东西」这件事本身。
+                ⚠️ 试过铺满整张卡片当底纹，不行：山脊那条折线正好横穿「最近更新」的文章列表，
+                看起来像列表下面压了一张图表。它需要一块**没有字**的地方，所以给了独立的一条带。
+                鼠标在这条带上移动会有很轻的视差；10 秒一轮重画。 */}
+            <div class="relative w-full max-w-lg h-40 mb-2">
+                <AmbientScene scene="oneline" interactive opacity={0.8} />
+            </div>
+
             <!-- 404 大号数字 -->
             <div class="text-8xl md:text-9xl font-bold text-(--primary) opacity-20 mb-4">
                 {i18n(I18nKey.notFound)}

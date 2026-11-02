@@ -736,6 +736,28 @@ const siteLang = lang.replace("_", "-");
         document.addEventListener("swup:content:replace", mount);
       })();
     </script>
+
+    {/* 氛围动画（萤火 / 一笔画 / 呼吸）的挂载点。
+        引擎在 src/utils/ambient-scene.ts，画布由 AmbientScene.astro 渲染。
+        为什么放在 Layout 而不是组件里：swup 换页不执行新内容里的脚本，
+        组件自带脚本的话「从首页点进 404」就永远挂不上。这里只跑一次、
+        自己监听 swup 钩子重扫，页面上有没有 [data-ambient] 都能覆盖到。 */}
+    <script>
+      import { mountAmbientScenes } from "@/utils/ambient-scene";
+
+      function mountAmbient() {
+        try {
+          mountAmbientScenes();
+        } catch (e) {
+          // 装饰性动画失败绝不能影响页面本身
+          console.warn("[ambient] 挂载失败，跳过：", e);
+        }
+      }
+
+      mountAmbient();
+      document.addEventListener("swup:page:view", mountAmbient);
+      document.addEventListener("swup:content:replace", mountAmbient);
+    </script>
   </body>
 </html>
 

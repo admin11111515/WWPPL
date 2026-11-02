@@ -74,6 +74,7 @@ const initialBatch = list ? list.slice(0, BATCH_SIZE) : [];
 const hasMore = totalCount > BATCH_SIZE;
 
 import { Icon } from "astro-icon/components";
+import AmbientScene from "@/components/features/AmbientScene.astro";
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 ---
@@ -205,6 +206,12 @@ import { i18n } from "@/i18n/translation";
           <!-- 背景封面模糊图 -->
           <div class="absolute inset-0 z-0 opacity-20 dark:opacity-40 overflow-hidden">
             <img id="player-bg-cover" class="w-full h-full object-cover blur-[50px] scale-150 transition-all duration-700" alt="" src={cover || "https://music.apple.com/assets/product/1000/images/default-cover-icon-d36802.svg"}>
+          </div>
+          <!-- 呼吸的光点（装饰）：压在上面这层模糊封面之上、遮罩和歌词之下。
+               播放时胀缩快而亮，暂停时慢下来 —— 读的是全局播放器的 paused 状态，
+               不碰音频图（createMediaElementSource 是一次性操作，接错会让整站音乐变哑）。 -->
+          <div class="absolute inset-0 z-0 pointer-events-none">
+            <AmbientScene scene="breath" opacity={0.75} />
           </div>
           <!-- 背景遮罩层 -->
           <div class="absolute inset-0 z-[1] bg-white/40 dark:bg-black/40 pointer-events-none mix-blend-overlay dark:mix-blend-normal"></div>

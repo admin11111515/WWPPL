@@ -1,0 +1,44 @@
+---
+/**
+ * 氛围动画画布（纯装饰）
+ *
+ * 用法：给一个「有尺寸的父容器」里放一个就够，画布会铺满父级。
+ *   <div class="relative h-40"><AmbientScene scene="oneline" /></div>
+ *
+ * ⚠️ 三个约定：
+ *   · 父容器必须能算出宽高（absolute 铺满 + h-full），没有尺寸就画不出来；
+ *   · 内容要盖住它的话，内容套一层 `relative z-10`；
+ *   · 颜色取的是画布自己的 `color`，所以在 class 里指定 `text-(--primary)` 之类即可，
+ *     亮/暗主题和换色相都会自己跟上，不用改 JS。
+ *
+ * 画不画、什么时候画、reduced-motion 怎么处理，全在 src/utils/ambient-scene.ts。
+ */
+interface Props {
+	scene: "fireflies" | "oneline" | "breath";
+	class?: string;
+	/** 整体透明度，默认 1 */
+	opacity?: number;
+	/** 是否接收指针事件（萤火会被推开、一笔画有视差）。压在内容下面时建议 false */
+	interactive?: boolean;
+}
+
+const { scene, class: className = "", opacity = 1, interactive = false } = Astro.props;
+---
+
+<canvas
+  class:list={[
+    "ambient-canvas absolute inset-0 block h-full w-full",
+    interactive ? "pointer-events-auto" : "pointer-events-none",
+    className,
+  ]}
+  data-ambient={scene}
+  style={`opacity:${opacity}`}
+  aria-hidden="true"
+></canvas>
+
+<style>
+  .ambient-canvas {
+    /* 画布的颜色就是这个：JS 读 getComputedStyle(canvas).color 去上色 */
+    color: var(--primary);
+  }
+</style>

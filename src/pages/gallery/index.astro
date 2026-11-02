@@ -1,5 +1,6 @@
 ---
 import { Icon } from "astro-icon/components";
+import AmbientScene from "@/components/features/AmbientScene.astro";
 import AlbumCard from "@/components/pages/gallery/AlbumCard.astro";
 import { galleryConfig, siteConfig } from "@/config";
 import I18nKey from "@/i18n/i18nKey";
@@ -106,17 +107,27 @@ const allTags = [...new Set(albums.flatMap((a) => a.tags || []))].sort();
           </div>
           {/* 搜索无结果提示 */}
           <div class="albums-empty hidden flex-col items-center justify-center py-12 text-neutral-400 dark:text-neutral-500">
+            {/* 搜不到东西时给一层慢慢飘的暖光点，比一行灰字耐看一点。
+                这块默认是 hidden、由脚本切显隐 —— 画布挂载时尺寸为 0 不会画，
+                等它真的显示出来 ResizeObserver 会把它叫醒。 */}
+            <div class="relative w-40 h-28">
+              <AmbientScene scene="fireflies" interactive opacity={0.9} />
+            </div>
             <Icon is:inline name="fluent-color:search-visual-24" class="text-4xl mb-3" />
             <div class="text-sm">{i18n(I18nKey.searchNoResults)}</div>
           </div>
         </>
       ) : (
-        <div class="flex flex-col items-center justify-center py-16 text-neutral-400 dark:text-neutral-500">
-          <Icon is:inline name="fluent-color:image-24" class="text-6xl mb-4 opacity-50" />
-          <p class="text-lg">{i18n(I18nKey.galleryNoAlbums)}</p>
+        <div class="relative flex flex-col items-center justify-center py-16 text-neutral-400 dark:text-neutral-500">
+          {/* 萤火铺满整块空区（而不是中间一个小方块）：
+              实测小方块飘着几颗暖点时，读起来像卡上落了灰；铺满之后才像「这个区域是活的」。
+              内容要 relative z-10 才盖得住它。 */}
+          <AmbientScene scene="fireflies" interactive opacity={0.7} />
+          <Icon is:inline name="fluent-color:image-24" class="relative z-10 text-6xl mb-4 opacity-50" />
+          <p class="relative z-10 text-lg">{i18n(I18nKey.galleryNoAlbums)}</p>
           <a
             href="/archive/"
-            class="inline-flex items-center justify-center mt-4 text-sm underline underline-offset-4 opacity-70 transition-opacity hover:opacity-100 min-h-11 md:min-h-6"
+            class="relative z-10 inline-flex items-center justify-center mt-4 text-sm underline underline-offset-4 opacity-70 transition-opacity hover:opacity-100 min-h-11 md:min-h-6"
           >
             {i18n(I18nKey.keepExploring)}
           </a>
