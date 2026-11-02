@@ -28,6 +28,9 @@ interface Props {
 	widths?: number[];
 	sizes?: string;
 	quality?: number;
+	// 加载失败时的降级地址（按顺序试），只在远程图上生效。
+	// 渲染成 data-fallback，由页面上统一的 error 委托去换 src —— 见 MainGridLayout 里的说明。
+	fallbackSrcs?: string[];
 }
 
 const {
@@ -44,6 +47,7 @@ const {
 	widths,
 	sizes,
 	quality = getImageQuality(),
+	fallbackSrcs,
 } = Astro.props;
 
 const fallbackFormat = getFallbackFormat();
@@ -131,5 +135,5 @@ const lqipProps = isLocal
             {...responsiveProps}
         />
     )}
-    {!isLocal && <img src={isPublic ? url(src) : src} alt={alt || ""} class={imageClass} style={imageStyle} loading={loading} fetchpriority={fetchpriority} referrerpolicy={referrerPolicy} />}
+    {!isLocal && <img src={isPublic ? url(src) : src} alt={alt || ""} class={imageClass} style={imageStyle} loading={loading} fetchpriority={fetchpriority} referrerpolicy={referrerPolicy} data-fallback={fallbackSrcs?.length ? fallbackSrcs.join("|") : undefined} />}
 </div>

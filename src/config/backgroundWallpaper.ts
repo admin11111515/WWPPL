@@ -1,6 +1,27 @@
 import type { BackgroundWallpaperConfig } from "@/types/backgroundWallpaper";
+// ⚠️ 用相对路径，别用 "@/data/..."：这个文件是被 astro.config 在 Vite 里先加载的，
+// 那个阶段 @ 别名还没生效 —— 写成别名会报 "Cannot find module '@/data/wallpaper.json'"。
+import wallpaperData from "../data/wallpaper.json";
 import { appearance } from "./appearance";
 import { siteInfo } from "./siteInfo";
+
+/**
+ * 壁纸降级链。
+ *
+ * 为什么需要：`src.desktop` 现在只有 `https://t.alcy.cc/pc` 这一个第三方随机图。
+ * 那个服务挂了 / 慢了 / 改防盗链，首页第一屏就是一块空背景 —— 而这是访客看到的第一样东西，
+ * 也是最没法解释的那种坏。所以在它后面排两级本地文件（不依赖任何网络）：
+ *
+ *   ① 最近抓到的 Bing 每日壁纸（`node scripts/prefetch-wallpaper.mjs` 存进仓库，取最新两张）
+ *   ② 仓库自带的 d1 / m1（永远在，删不掉）
+ *
+ * ⚠️ 这两级必须是 public 下的绝对路径：降级发生在浏览器里（直接改 <img src>），
+ * Astro 的图片优化在那时候已经跑完了，写成 `assets/images/...` 会 404。
+ */
+const bingFallbacks = (wallpaperData.images ?? [])
+	.slice(0, 2)
+	.map((item) => item.src)
+	.filter(Boolean);
 
 export const backgroundWallpaper: BackgroundWallpaperConfig = {
 	// 壁纸模式："banner" 横幅壁纸，"fullscreen" 全屏壁纸，"overlay" 全屏透明，"none" 纯色背景无壁纸
@@ -64,6 +85,12 @@ export const backgroundWallpaper: BackgroundWallpaperConfig = {
 		// 支持远程视频URL，本地视频请放在 public/assets/videos/ 目录下
 		// playerUrl: "/assets/videos/firefly.mp4",
 		playerUrl: "/assets/videos/telephone.mp4",
+	},
+	// 主图加载失败时的降级链（三级：随机图 → Bing 每日壁纸 → 仓库自带图），
+	// 具体说明见文件顶部。正常运行完全看不到它，只有 <img> 报 error 才会往下走。
+	fallback: {
+		desktop: [...bingFallbacks, "/images/wallpaper/fallback-desktop.avif"],
+		mobile: [...bingFallbacks, "/images/wallpaper/fallback-mobile.avif"],
 	},
 	// 横幅壁纸和全屏壁纸共享配置
 	common: {

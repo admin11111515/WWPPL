@@ -119,8 +119,43 @@ if (TMDB_API_KEY && TMDB_LIST_ID) {
 }
 
 // 2. Bilibili 数据（type=1 追番 + type=2 追剧）
+//
+// ⚠️ 这条路径原来**没有任何兜底**：B 站一风控、一限流、一换字段，构建不会失败，
+// 只是追番页悄悄变空 —— 连报错都看不见。所以补一份 public/anime-bilibili.json 快照
+// （内容由 `node scripts/prefetch-anime.mjs` 更新，跟 TMDB 的 anime-list.json 一个套路）。
+// 快照必须进仓库：CI 每次都是干净 checkout，构建时写进 public 的文件带不到产物里。
+function readBilibiliLocalCache(): { items: BilibiliItem[]; updatedAt: string } {
+	try {
+		const localPath = path.resolve("public/anime-bilibili.json");
+		if (fs.existsSync(localPath)) {
+			const localData = JSON.parse(fs.readFileSync(localPath, "utf-8"));
+			const items: BilibiliItem[] = Array.isArray(localData.items) ? localData.items : [];
+			console.log(
+				`[Anime] Bilibili snapshot: ${items.length} items (${localData.updatedAt ?? "无日期"}).`,
+			);
+			return { items, updatedAt: localData.updatedAt ?? "" };
+		}
+	} catch (error: unknown) {
+		console.error(
+			"[Anime] Bilibili snapshot read error:",
+			error instanceof Error ? error.message : error,
+		);
+	}
+	return { items: [], updatedAt: "" };
+}
+
 let bilibiliItems: BilibiliItem[] = [];
-if (BILIBILI_UID) {
+/** 用了快照时记下它的日期（空串 = 这次是实时抓到的，页面不提示） */
+let bilibiliSnapshotDate = "";
+
+/**
+ * 调试/演练开关：`WW_ANIME_OFFLINE=1` 时跳过实时抓取，直接走快照。
+ * 存在的意义只有一个 —— 降级路径必须能被真跑一遍，否则「有兜底」只是嘴上说说。
+ * 平时不要设它（设了追番数据就停在快照那天，页面会有提示）。
+ */
+const ANIME_OFFLINE = process.env.WW_ANIME_OFFLINE === "1";
+
+if (BILIBILI_UID && !ANIME_OFFLINE) {
 	try {
 		console.log(`[Anime] Fetching Bilibili list for UID: ${BILIBILI_UID}...`);
 		const ps = 30;
@@ -170,6 +205,20 @@ if (BILIBILI_UID) {
 		);
 	} catch (e) {
 		console.error("[Anime] Bilibili fetch error:", e);
+	}
+}
+
+// 拿不到就退到快照。三种情况都走这里：没配 uid、WW_ANIME_OFFLINE=1、实时抓取回来是 0 条。
+// 第三种最常见 —— B 站不报错，只在 200 里回一个 code=-412（风控），
+// 原来的代码会把这当成「这个人没追番」，页面直接空掉且毫无提示。
+if (BILIBILI_UID && bilibiliItems.length === 0) {
+	const cached = readBilibiliLocalCache();
+	if (cached.items.length > 0) {
+		bilibiliItems = cached.items;
+		bilibiliSnapshotDate = cached.updatedAt;
+		console.log(
+			`[Anime] Bilibili 实时抓取为空，改用 ${cached.updatedAt.slice(0, 10) || "未知日期"} 的快照（${cached.items.length} 条）`,
+		);
 	}
 }
 
@@ -267,6 +316,12 @@ const isConfigured = !!(BILIBILI_UID || (TMDB_API_KEY && TMDB_LIST_ID));
           <p class="text-xs text-neutral-500 dark:text-neutral-500 mt-2">
             {i18n(I18nKey.animeLastUpdated)} {buildTime}
           </p>
+          {/* 用了快照就得说出来。别让访客以为这是刚更新的 —— 「读不到」不能当成「正常」。 */}
+          {bilibiliSnapshotDate && (
+            <p class="text-xs mt-2 rounded-lg px-3 py-2 bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30">
+              B 站这次没取到追番数据，下面显示的是 {bilibiliSnapshotDate.slice(0, 10)} 的快照（{bilibiliItems.length} 部）
+            </p>
+          )}
         </div>
 
         {!isConfigured ? (

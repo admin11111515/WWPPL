@@ -347,6 +347,7 @@ const fullscreenCarouselInterval = Math.max(
                     alt="站点背景（移动端）"
                     class="object-cover h-full w-full"
                     src={backgroundImages.mobile[0]}
+                    fallbackSrcs={backgroundWallpaper.fallback?.mobile}
                     position={backgroundWallpaper.banner?.position}
                     widths={[640, 750, 1080]}
                     sizes="100vw"
@@ -362,6 +363,7 @@ const fullscreenCarouselInterval = Math.max(
                     alt="站点背景（移动端）"
                     class="object-cover h-full w-full"
                     src={src}
+                    fallbackSrcs={backgroundWallpaper.fallback?.mobile}
                     position={backgroundWallpaper.banner?.position}
                     widths={[640, 750, 1080]}
                     sizes="100vw"
@@ -379,6 +381,7 @@ const fullscreenCarouselInterval = Math.max(
                     alt="站点背景（桌面端）"
                     class="object-cover h-full"
                     src={backgroundImages.desktop[0]}
+                    fallbackSrcs={backgroundWallpaper.fallback?.desktop}
                     position={backgroundWallpaper.banner?.position}
                     widths={[1280, 1920, 2560]}
                     sizes="100vw"
@@ -395,6 +398,7 @@ const fullscreenCarouselInterval = Math.max(
                     alt="站点背景（桌面端）"
                     class="object-cover h-full"
                     src={src}
+                    fallbackSrcs={backgroundWallpaper.fallback?.desktop}
                     position={backgroundWallpaper.banner?.position}
                     widths={[1280, 1920, 2560]}
                     sizes="100vw"
@@ -455,6 +459,42 @@ const fullscreenCarouselInterval = Math.max(
 
             applyRandom('banner-image-slot-mobile', 'banner-tpl-mobile', window.__bannerRandomIndex.mobile);
             applyRandom('banner-image-slot-desktop', 'banner-tpl-desktop', window.__bannerRandomIndex.desktop);
+        })();
+    </script>
+
+    <!-- 壁纸加载失败 → 沿降级链换图（2026-11-02）
+         `src.desktop` 是第三方随机图 API，它挂了 / 慢了 / 改了防盗链，首页第一屏就是一块空背景。
+         这条链在 config 里配（backgroundWallpaper.fallback），这里是执行的那一半。
+
+         为什么用 document 上的**捕获**监听，而不是给图挂 onerror：
+           ① 图是构建时就渲染好的 <img>，还会被 clone 进 template 反复取用，挂不上；
+           ② error 事件不冒泡，只有 capture 阶段能在 document 收到；
+           ③ 挂一次管一辈子，swup 换页、轮播换图都不用重挂。
+         走完链还失败 → 摘掉 data-fallback 防死循环，图藏起来让渐变底色接手。 -->
+    <script is:inline data-swup-ignore-script>
+        (function wallpaperFallback() {
+            if (window.__wwWallpaperFallbackBound) return;
+            window.__wwWallpaperFallbackBound = true;
+
+            document.addEventListener('error', function (e) {
+                var img = e.target;
+                if (!img || img.tagName !== 'IMG') return;
+
+                var raw = img.getAttribute('data-fallback');
+                if (!raw) return;
+                var chain = raw.split('|').filter(Boolean);
+                var i = parseInt(img.getAttribute('data-fb-i') || '0', 10);
+
+                if (!chain.length || i >= chain.length) {
+                    // 链子走完了还是不行：别再换，否则 error → 换 src → error 原地打转
+                    img.removeAttribute('data-fallback');
+                    img.style.visibility = 'hidden';
+                    return;
+                }
+
+                img.setAttribute('data-fb-i', String(i + 1));
+                img.src = chain[i];
+            }, true);
         })();
     </script>
 

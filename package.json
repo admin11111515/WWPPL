@@ -6,7 +6,7 @@
     "dev": "astro dev",
     "start": "astro dev",
     "check": "astro check",
-    "build": "node scripts/generate-icons.js && tsx scripts/generate-lqips.ts && astro build && tsx scripts/localize-code-blocks.ts && tsx scripts/subset-fonts.ts && node scripts/build-search-index.mjs",
+    "build": "node scripts/prefetch-wallpaper.mjs && node scripts/generate-icons.js && tsx scripts/generate-lqips.ts && astro build && tsx scripts/localize-code-blocks.ts && tsx scripts/subset-fonts.ts && node scripts/build-search-index.mjs",
     "preview": "astro preview",
     "astro": "astro",
     "type-check": "tsc --noEmit --isolatedDeclarations",
@@ -16,7 +16,9 @@
     "preinstall": "node scripts/check-package-manager.mjs",
     "icons": "node scripts/generate-icons.js",
     "lqips": "tsx scripts/generate-lqips.ts",
-    "prefetch:music": "node scripts/prefetch-music.mjs"
+    "prefetch:music": "node scripts/prefetch-music.mjs",
+    "prefetch:wallpaper": "node scripts/prefetch-wallpaper.mjs",
+    "prefetch:anime": "node scripts/prefetch-anime.mjs"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.9",

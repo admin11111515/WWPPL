@@ -33,15 +33,130 @@ const quote = quotes[randomIndex] || { text: "暂无名言", author: "" };
 	    name 只放文字，以后要换图标不用动配置。
 	    注意：这是 astro-icon 的 Icon，图标名写在 name 上（不是 icon）。 */}
 	<Icon slot="title-icon" name="fluent-color:design-ideas-24" class="text-lg" />
-	<div class="quote-content">
+	<div class="quote-content" data-quote-of-the-day>
 		<blockquote class="quote-text">
 			<span class="quote-mark">"</span>
-			{quote.text}
+			<span data-quote-text>{quote.text}</span>
 			<span class="quote-mark">"</span>
 		</blockquote>
-		<cite class="quote-author">—— {quote.author}</cite>
+		<cite class="quote-author">—— <span data-quote-author>{quote.author}</span></cite>
 	</div>
 </WidgetLayout>
+
+{/* 一言的「每日更新」（2026-11-02 加）。
+    以前这里只读 content/ziyuan/quote.md，一年也不变一句。现在接 Hitokoto
+    （无 key、有 CORS、实测 200 / 1.5s）来每天换一句，但**绝不拿它当唯一来源**。
+
+    三层保底，从外往里：
+      ① 当天已经取过 → 用 localStorage 里那一句，一个请求都不发（跨页也不会重复问）
+      ② 网络取 → 5 秒超时，失败就算了
+      ③ 取不到 → 上次成功的那句（跨天也认）→ 再没有就保持服务端渲染的本地句
+    也就是说：接口挂掉时这个卡片看起来跟以前一模一样，不会出现空白、转圈或英文报错。
+
+    ⚠️ 为什么每份实例都只认领自己的节点：这个组件一页渲染两份（桌面右栏 + 移动底栏），
+    每份都带一份本脚本。靠 dataset.quoteReady 挡住重复初始化，请求本身用 window 上的
+    promise 去重（和天气组件同一套思路，那边被「脚本份数 × 实例数」坑过）。 */}
+<script is:inline>
+	(function () {
+		var STORE = "ww_quote_of_the_day";
+		var API = "https://v1.hitokoto.cn/?c=d&c=i&c=k&encode=json";
+		var TIMEOUT_MS = 5000;
+
+		/** 按访客本地日期算「今天」：这里要的是「今天看到的是同一句」，不是服务器时区 */
+		function todayKey() {
+			var d = new Date();
+			return (
+				d.getFullYear() +
+				"-" +
+				String(d.getMonth() + 1).padStart(2, "0") +
+				"-" +
+				String(d.getDate()).padStart(2, "0")
+			);
+		}
+
+		function read() {
+			try {
+				var o = JSON.parse(localStorage.getItem(STORE) || "null");
+				return o && o.text ? o : null;
+			} catch (e) {
+				return null;
+			}
+		}
+
+		function write(text, from) {
+			try {
+				localStorage.setItem(
+					STORE,
+					JSON.stringify({ text: text, from: from, day: todayKey() }),
+				);
+			} catch (e) {
+				// 无痕模式 / 配额满：不存也行，下次重新取
+			}
+		}
+
+		function paint(el, data) {
+			var t = el.querySelector("[data-quote-text]");
+			var a = el.querySelector("[data-quote-author]");
+			if (t && data.text) t.textContent = data.text;
+			if (a && typeof data.from === "string" && data.from) a.textContent = data.from;
+		}
+
+		/** 取一次，成功返回 {text, from}；失败返回 null（调用方什么都不用改） */
+		function load() {
+			var shared = (window.__wwQuoteShared = window.__wwQuoteShared || { pending: null });
+			if (shared.pending) return shared.pending;
+
+			var ctl = new AbortController();
+			var timer = setTimeout(function () {
+				ctl.abort();
+			}, TIMEOUT_MS);
+
+			shared.pending = fetch(API, { signal: ctl.signal })
+				.then(function (r) {
+					if (!r.ok) throw new Error(String(r.status));
+					return r.json();
+				})
+				.then(function (j) {
+					var text = typeof j.hitokoto === "string" ? j.hitokoto.trim() : "";
+					if (!text) return null;
+					var from = String(j.from_who || j.from || "").trim();
+					write(text, from);
+					return { text: text, from: from };
+				})
+				.catch(function () {
+					// 接口挂了、超时了、字段变了 —— 都走同一条路：什么都不改
+					return null;
+				})
+				.then(function (result) {
+					clearTimeout(timer);
+					return result;
+				});
+
+			return shared.pending;
+		}
+
+		function init(el) {
+			if (!el || el.dataset.quoteReady === "1") return;
+			el.dataset.quoteReady = "1";
+
+			var cached = read();
+
+			// ① 今天取过了
+			if (cached && cached.day === todayKey()) {
+				paint(el, cached);
+				return;
+			}
+
+			// ② 去取；③ 取不到就用上次那句（连这句都没有时页面上的本地句原样留着）
+			load().then(function (data) {
+				if (data) paint(el, data);
+				else if (cached) paint(el, cached);
+			});
+		}
+
+		document.querySelectorAll("[data-quote-of-the-day]").forEach(init);
+	})();
+</script>
 
 <style>
 	.quote-content {

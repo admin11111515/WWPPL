@@ -10,6 +10,14 @@ export type BackgroundWallpaperConfig = {
 				mobile?: string | string[];
 				playerUrl?: string | string[]; // 背景视频播放地址，支持单个视频路径或数组（多视频列表循环）
 		  }; // 支持单个图片、图片数组或分别设置桌面端和移动端图片
+	// 壁纸加载失败时的降级链：按数组顺序往下试，谁先成功用谁。
+	// 主图常常是第三方随机图 API，它一挂、一慢、一改防盗链，首页第一屏就只剩空背景 ——
+	// 这条链就是给那一刻准备的。只认 public 下的绝对路径或远程 URL：
+	// 运行时直接改 <img> 的 src，走不了 Astro 的图片优化（用 src/assets 的相对路径会 404）。
+	fallback?: {
+		desktop?: string[];
+		mobile?: string[];
+	};
 	// 横幅壁纸和全屏壁纸共享配置
 	common?: {
 		dimOpacity?: number; // 横幅文字遮罩暗度，0-1之间，值越大越暗，默认0.15
