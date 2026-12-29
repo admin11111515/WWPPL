@@ -28,7 +28,7 @@ const FALLBACK = {
 	defaultMode: "system",
 	cardBorder: true,
 	cardFollowTheme: false,
-	wallpaperMode: "none",
+	wallpaperMode: "overlay",
 	wallpaperSwitchable: false,
 	wallpaperPlayer: false,
 	bannerText: false,
