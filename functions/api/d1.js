@@ -361,33 +361,31 @@ export async function handleD1Api(request, env) {
 		return json({ error: "method not allowed" }, 405);
 	}
 
-	// 4. R2（优先）+ D1（兼容旧图）秒传图床：
-	//    GET  /api/d1/img/:id   → 公开读取图片二进制（R2 直出，长缓存 1 年，免等重建）
-	//    GET  /api/d1/images    → 后台列出已上传图片
-	//    POST /api/d1/images    → 后台上传图片（R2 单张上限 10 MB，按内容哈希去重）
-	//    DELETE /api/d1/images/:id → 后台删除图片
+	// 4. Cloudflare R2 唯一图床（wwppl-media，10 GB 免费 + 0 流量费）：
+	//    GET    /api/d1/img/:id    → 公开读取 R2 图片（1 年 CDN 缓存）
+	//    GET    /api/d1/images     → 后台列出 R2 已上传图片
+	//    POST   /api/d1/images     → 后台上传图片到 R2（单张上限 10 MB，按内容哈希去重）
+	//    DELETE /api/d1/images/:id → 后台从 R2 删除图片
 	if (subpath.startsWith("img/") && method === "GET") {
 		const rawId = decodeURIComponent(subpath.slice("img/".length));
 		const id = rawId.replace(/\.[a-z0-9]+$/i, "");
 		if (!id) return new Response("Not Found", { status: 404 });
+		if (!env?.MEDIA) return new Response("R2 Not Configured", { status: 503 });
 
-		// 优先从 Cloudflare R2 读取（10 GB 免费 + 0 流量费）
-		if (env?.MEDIA) {
-			const r2Obj = (await env.MEDIA.get(rawId)) || (await env.MEDIA.get(id));
-			if (r2Obj) {
-				const headers = new Headers();
-				r2Obj.writeHttpMetadata(headers);
-				if (!headers.has("Content-Type")) headers.set("Content-Type", "image/webp");
-				headers.set("Cache-Control", "public, max-age=31536000, immutable");
-				headers.set("X-Content-Type-Options", "nosniff");
-				if (r2Obj.httpEtag) headers.set("ETag", r2Obj.httpEtag);
-				return new Response(r2Obj.body, { status: 200, headers });
-			}
+		const r2Obj = (await env.MEDIA.get(rawId)) || (await env.MEDIA.get(id));
+		if (r2Obj) {
+			const headers = new Headers();
+			r2Obj.writeHttpMetadata(headers);
+			if (!headers.has("Content-Type")) headers.set("Content-Type", "image/webp");
+			headers.set("Cache-Control", "public, max-age=31536000, immutable");
+			headers.set("X-Content-Type-Options", "nosniff");
+			if (r2Obj.httpEtag) headers.set("ETag", r2Obj.httpEtag);
+			return new Response(r2Obj.body, { status: 200, headers });
 		}
 
-		// 兼容已存在 D1 里的旧图片
+		// 若存在建 R2 前遗留在 D1 里的旧图，首次读取时自动迁入 R2 并清空 D1 里的 base64
 		const row = await env.DB.prepare(
-			"SELECT mime, data FROM images WHERE id = ? LIMIT 1",
+			"SELECT mime, data FROM images WHERE id = ? AND data != '' LIMIT 1",
 		)
 			.bind(id)
 			.first();
@@ -395,10 +393,22 @@ export async function handleD1Api(request, env) {
 		const binStr = atob(row.data);
 		const bytes = new Uint8Array(binStr.length);
 		for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+		const mime = row.mime || "image/webp";
+		const ext = mime.split("/")[1]?.replace("jpeg", "jpg") || "webp";
+		await env.MEDIA.put(`${id}.${ext}`, bytes, {
+			httpMetadata: {
+				contentType: mime,
+				cacheControl: "public, max-age=31536000, immutable",
+			},
+		}).catch(() => {});
+		await env.DB.prepare("UPDATE images SET data = '' WHERE id = ?")
+			.bind(id)
+			.run()
+			.catch(() => {});
 		return new Response(bytes, {
 			status: 200,
 			headers: {
-				"Content-Type": row.mime || "image/webp",
+				"Content-Type": mime,
 				"Cache-Control": "public, max-age=31536000, immutable",
 				"X-Content-Type-Options": "nosniff",
 			},
@@ -433,6 +443,9 @@ export async function handleD1Api(request, env) {
 		}
 
 		if (method === "POST") {
+			if (!env?.MEDIA) {
+				return json({ error: "未绑定 Cloudflare R2（MEDIA）存储桶" }, 503);
+			}
 			let body;
 			try {
 				body = await request.json();
@@ -446,14 +459,9 @@ export async function handleD1Api(request, env) {
 			if (!/^image\/(webp|png|jpeg|jpg|gif|avif)$/i.test(mime)) {
 				return json({ error: "不支持的图片格式" }, 400);
 			}
-			const hasR2 = Boolean(env?.MEDIA);
 			const approxBytes = Math.floor((base64.length * 3) / 4);
-			const maxBytes = hasR2 ? 10 * 1024 * 1024 : 1200 * 1024;
-			if (approxBytes > maxBytes) {
-				return json(
-					{ error: hasR2 ? "单张图片不能超过 10 MB" : "单张图片压缩后不能超过 1.2 MB" },
-					413,
-				);
+			if (approxBytes > 10 * 1024 * 1024) {
+				return json({ error: "单张图片不能超过 10 MB" }, 413);
 			}
 
 			// 按内容 SHA-256 前 16 位做 ID，同图自动去重
@@ -469,38 +477,29 @@ export async function handleD1Api(request, env) {
 			const key = `${id}.${ext}`;
 			const created = new Date().toISOString();
 
-			if (hasR2) {
-				const binStr = atob(base64);
-				const bytes = new Uint8Array(binStr.length);
-				for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-				await env.MEDIA.put(key, bytes, {
-					httpMetadata: {
-						contentType: mime,
-						cacheControl: "public, max-age=31536000, immutable",
-					},
-				});
-				// D1 只存轻量元数据（data 留空），既不占 D1 空间又方便后台列图
-				await env.DB.prepare(
-					`INSERT OR IGNORE INTO images (id, name, mime, size, data, created)
-					 VALUES (?, ?, ?, ?, '', ?)`,
-				)
-					.bind(id, name, mime, bytes.length, created)
-					.run();
-			} else {
-				await env.DB.prepare(
-					`INSERT OR IGNORE INTO images (id, name, mime, size, data, created)
-					 VALUES (?, ?, ?, ?, ?, ?)`,
-				)
-					.bind(id, name, mime, approxBytes, base64, created)
-					.run();
-			}
+			const binStr = atob(base64);
+			const bytes = new Uint8Array(binStr.length);
+			for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+			await env.MEDIA.put(key, bytes, {
+				httpMetadata: {
+					contentType: mime,
+					cacheControl: "public, max-age=31536000, immutable",
+				},
+			});
+			// D1 仅存轻量索引（不存图片二进制）
+			await env.DB.prepare(
+				`INSERT OR IGNORE INTO images (id, name, mime, size, data, created)
+				 VALUES (?, ?, ?, ?, '', ?)`,
+			)
+				.bind(id, name, mime, bytes.length, created)
+				.run();
 
 			return json({
 				ok: true,
 				id,
 				name,
-				size: approxBytes,
-				storage: hasR2 ? "r2" : "d1",
+				size: bytes.length,
+				storage: "r2",
 				url: `/api/d1/img/${key}`,
 			});
 		}
