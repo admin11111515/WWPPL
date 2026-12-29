@@ -19,9 +19,12 @@ const {
 ---
 
 <script is:inline data-swup-ignore-script define:vars={{ analyticsId, sdkUrl, ck, autoTrack, hashMode, screenRecord }}>
-	!(function (p) {
+	(function (p) {
 		"use strict";
-		!(function () {
+		// 延迟到页面 load + 浏览器空闲后再异步注入 51.la：
+		// 避免第三方统计节点超时/被拦截时把 window.load 拖慢十几秒。
+		function inject() {
+			if (document.getElementById("LA_COLLECT")) return;
 			var s = window,
 				e = document,
 				i = p,
@@ -31,19 +34,35 @@ const {
 				),
 				n = e.createElement("script"),
 				r = e.getElementsByTagName("script")[0];
-			(n.type = "text/javascript"),
-				n.setAttribute("charset", "UTF-8"),
-				(n.async = !0),
-				(n.src = c),
-				(n.id = "LA_COLLECT"),
-				(i.d = n);
+			n.type = "text/javascript";
+			n.setAttribute("charset", "UTF-8");
+			n.async = true;
+			n.src = c;
+			n.id = "LA_COLLECT";
+			i.d = n;
 			var o = function () {
 				s.LA.ids.push(i);
 			};
 			s.LA
 				? s.LA.ids && o()
-				: ((s.LA = p), (s.LA.ids = []), o()),
+				: ((s.LA = p), (s.LA.ids = []), o());
+			if (r && r.parentNode) {
 				r.parentNode.insertBefore(n, r);
-		})();
+			} else {
+				e.head.appendChild(n);
+			}
+		}
+		function schedule() {
+			if (typeof requestIdleCallback === "function") {
+				requestIdleCallback(inject, { timeout: 4000 });
+			} else {
+				setTimeout(inject, 1500);
+			}
+		}
+		if (document.readyState === "complete") {
+			schedule();
+		} else {
+			window.addEventListener("load", schedule, { once: true });
+		}
 	})({ id: analyticsId, ck: ck || analyticsId, autoTrack: autoTrack, hashMode: hashMode, screenRecord: screenRecord });
 </script>

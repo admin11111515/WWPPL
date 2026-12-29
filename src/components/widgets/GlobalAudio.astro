@@ -8,8 +8,8 @@ const initialSong = musicList[0] || {};
 const showMini = musicPlayerConfig.showMiniPlayer ?? false;
 ---
 <div transition:persist="firefly-global-audio-wrapper">
-    <!-- 全局音频元素，持久化 -->
-    <audio id="global-audio-player"></audio>
+    <!-- 全局音频元素，持久化；preload="none" 避免未点击播放就预拉音频 -->
+    <audio id="global-audio-player" preload="none" data-initial-playlist={initialPlaylist}></audio>
 
     {showMini && (
     <!-- 迷你播放器容器，只在非音乐页面显示 -->
@@ -65,15 +65,11 @@ const showMini = musicPlayerConfig.showMiniPlayer ?? false;
     )}
 </div>
 
-<!-- ⚠️ data-swup-ignore-script 这个标记不能去掉。
-     这段脚本有 1700 多行（整份播放器代码），Astro 会原样内联进**每一页**的 HTML；
-     不加标记的话，swup 的 scripts-plugin 每次站内跳转都会把它重新解析执行一遍
-     （脚本在 Layout 里、不在 swup 的替换容器内，节点本来就没被换掉，重跑纯属白费）。
-     标记之后它只在首屏执行一次，之后靠构造函数里注册的 astro:page-load +
-     swup content:replace 两个回调调 handlePageLoad() 重新绑 DOM。
-     同一套写法在本项目其它 Layout 级脚本上都在用（MusicManager、Calendar、Navbar），
-     这里原先漏了。 -->
-<script define:vars={{ initialPlaylist }} is:inline data-swup-ignore-script>
+<!-- 改用普通模块脚本：由 Vite 自动压缩、去重并走 /_astro/* 一年长缓存，
+     不再把 80KB+ 未压缩脚本内联进每一页 HTML，同时天然只在首屏执行一次。 -->
+<script>
+// @ts-nocheck
+    const initialPlaylist = document.getElementById('global-audio-player')?.dataset.initialPlaylist || '[]';
     class GlobalMusicPlayer {
         constructor() {
             // First time init: assume elements are present
@@ -1127,12 +1123,22 @@ const showMini = musicPlayerConfig.showMiniPlayer ?? false;
             
             this.currentIndex = index;
             const song = this.playlist[index];
+            const shouldAttachSrc = autoPlay || this.isPlaying || Boolean(this.audio.src);
             
-            if (this.audio.src !== song.url && this.audio.src !== new URL(song.url, document.baseURI).href) {
-                this.audio.src = song.url;
+            if (shouldAttachSrc) {
+                if (this.audio.src !== song.url && this.audio.src !== new URL(song.url, document.baseURI).href) {
+                    this.audio.src = song.url;
+                    this.lrcUrl = song.lrc || (song.url ? song.url.replace(/\.[^/.]+$/, ".lrc") : "");
+                    this.lyrics = []; // Clear lyrics
+                    this.hasLyrics = !!song.lrc; // 标记是否有歌词
+                }
+                this.pendingSongUrl = "";
+            } else {
+                // 首屏未点击播放：只记录待播地址、展示曲目信息，推迟到真正播放时再请求音频
+                this.pendingSongUrl = song.url || "";
                 this.lrcUrl = song.lrc || (song.url ? song.url.replace(/\.[^/.]+$/, ".lrc") : "");
-                this.lyrics = []; // Clear lyrics
-                this.hasLyrics = !!song.lrc; // 标记是否有歌词
+                this.lyrics = [];
+                this.hasLyrics = !!song.lrc;
             }
 
             if(autoPlay) {
@@ -1142,7 +1148,9 @@ const showMini = musicPlayerConfig.showMiniPlayer ?? false;
             }
             
             this.updateUI();
-            this.loadLyrics();
+            if (shouldAttachSrc) {
+                this.loadLyrics();
+            }
             this.scrollActivePlaylistItemIntoView();
             
              if('mediaSession' in navigator) {
@@ -1171,6 +1179,14 @@ const showMini = musicPlayerConfig.showMiniPlayer ?? false;
         
         togglePlay() {
             if (this.audio.paused) {
+                if (!this.audio.src && this.pendingSongUrl) {
+                    this.audio.src = this.pendingSongUrl;
+                    this.pendingSongUrl = "";
+                    this.loadLyrics();
+                } else if (!this.audio.src && this.playlist[this.currentIndex]?.url) {
+                    this.audio.src = this.playlist[this.currentIndex].url;
+                    this.loadLyrics();
+                }
                 this.audio.play();
             } else {
                 this.audio.pause();

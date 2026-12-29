@@ -47,7 +47,7 @@ export const analyticsConfig: AnalyticsConfig = {
 		autoTrack: false,
 		//  Hash路由模式, 项目使用History API路由, 所以不必开启默认false
 		hashMode: false,
-		// 是否开启网站录屏功能
-		screenRecord: true,
+		// 是否开启网站录屏功能（关闭以减少第三方脚本开销与隐私负担）
+		screenRecord: false,
 	},
 };

@@ -762,6 +762,8 @@ const siteLang = lang.replace("_", "-");
       document.addEventListener("swup:page:view", mountAmbient);
       document.addEventListener("swup:content:replace", mountAmbient);
     </script>
+    {/* D1 实时文章/动态融合：启用 Cloudflare D1 后，新发布内容免等重建即在首页/朋友圈可见 */}
+    <script is:inline defer src="/js/d1-live.js" data-swup-ignore-script></script>
   </body>
 </html>
 

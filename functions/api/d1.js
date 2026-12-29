@@ -1,0 +1,337 @@
+/**
+ * Cloudflare D1 实时内容接口（文章 + 朋友圈）
+ * ============================================================
+ * 目标：写完立刻上线（0 秒生效），免等 2~4 分钟 Cloudflare 全站静态重建，
+ * 且完全跑在 Cloudflare Workers + D1 免费层上，不需要任何服务器。
+ *
+ * 启用方式（只需一步）：
+ *   Cloudflare 控制台 → Workers & Pages → firefly → Settings → Bindings
+ *   新增 D1 Database 绑定，Variable name 填 `DB` 即可。
+ *   首次请求会自动建表，无需手动跑 migration。
+ *
+ * 未绑定 `DB` 时：
+ *   - GET /api/d1/status 返回 { enabled: false }
+ *   - GET /api/d1/posts 和 /api/d1/moments 返回空数组（前台零报错）
+ *   - 后台自动回退到原有的 GitHub 仓库写入模式
+ */
+
+import { json, verifySession } from "./_lib/session.js";
+
+let schemaReady = false;
+
+async function ensureSchema(db) {
+	if (schemaReady) return;
+	await db.batch([
+		db.prepare(`
+			CREATE TABLE IF NOT EXISTS posts (
+				slug TEXT PRIMARY KEY,
+				title TEXT NOT NULL,
+				content TEXT NOT NULL DEFAULT '',
+				description TEXT NOT NULL DEFAULT '',
+				category TEXT NOT NULL DEFAULT '',
+				tags TEXT NOT NULL DEFAULT '[]',
+				image TEXT NOT NULL DEFAULT '',
+				published TEXT NOT NULL,
+				updated TEXT NOT NULL,
+				draft INTEGER NOT NULL DEFAULT 0
+			)
+		`),
+		db.prepare(`
+			CREATE INDEX IF NOT EXISTS idx_posts_published
+			ON posts(draft, published DESC)
+		`),
+		db.prepare(`
+			CREATE TABLE IF NOT EXISTS moments (
+				id TEXT PRIMARY KEY,
+				content TEXT NOT NULL,
+				images TEXT NOT NULL DEFAULT '[]',
+				tags TEXT NOT NULL DEFAULT '[]',
+				pinned INTEGER NOT NULL DEFAULT 0,
+				published TEXT NOT NULL
+			)
+		`),
+		db.prepare(`
+			CREATE INDEX IF NOT EXISTS idx_moments_published
+			ON moments(pinned DESC, published DESC)
+		`),
+	]);
+	schemaReady = true;
+}
+
+function safeJsonArray(raw) {
+	if (Array.isArray(raw)) return raw;
+	try {
+		const parsed = JSON.parse(raw || "[]");
+		return Array.isArray(parsed) ? parsed : [];
+	} catch {
+		return [];
+	}
+}
+
+function normalizePostRow(row) {
+	if (!row) return null;
+	return {
+		slug: row.slug,
+		title: row.title,
+		content: row.content,
+		description: row.description || "",
+		category: row.category || "",
+		tags: safeJsonArray(row.tags),
+		image: row.image || "",
+		published: row.published,
+		updated: row.updated,
+		draft: Boolean(row.draft),
+		source: "d1",
+	};
+}
+
+function normalizeMomentRow(row) {
+	if (!row) return null;
+	return {
+		id: row.id,
+		content: row.content,
+		images: safeJsonArray(row.images),
+		tags: safeJsonArray(row.tags),
+		pinned: Boolean(row.pinned),
+		published: row.published,
+		source: "d1",
+	};
+}
+
+export async function getD1PostBySlug(env, slug, includeDraft = false) {
+	if (!env?.DB || !slug) return null;
+	await ensureSchema(env.DB);
+	const sql = includeDraft
+		? "SELECT * FROM posts WHERE slug = ? LIMIT 1"
+		: "SELECT * FROM posts WHERE slug = ? AND draft = 0 LIMIT 1";
+	const row = await env.DB.prepare(sql).bind(slug).first();
+	return normalizePostRow(row);
+}
+
+export async function handleD1Api(request, env) {
+	const url = new URL(request.url);
+	const subpath = url.pathname.replace(/^\/api\/d1\/?/, "").replace(/\/+$/, "");
+	const method = request.method.toUpperCase();
+	const hasDb = Boolean(env?.DB);
+
+	// 1. 状态探针
+	if (subpath === "status" && method === "GET") {
+		if (!hasDb) return json({ enabled: false });
+		try {
+			await ensureSchema(env.DB);
+			return json({ enabled: true });
+		} catch (e) {
+			return json({ enabled: false, error: e?.message || String(e) });
+		}
+	}
+
+	// 未绑定 D1 时，读接口返回空列表，写接口提示 503
+	if (!hasDb) {
+		if (method === "GET") {
+			if (subpath === "posts") return json({ enabled: false, posts: [] });
+			if (subpath === "moments") return json({ enabled: false, moments: [] });
+			return json({ enabled: false, error: "D1 未绑定" }, 404);
+		}
+		return json(
+			{
+				error:
+					"尚未在 Cloudflare 绑定 D1 数据库（变量名 DB）。请先在控制台绑定后再使用秒发模式。",
+			},
+			503,
+		);
+	}
+
+	await ensureSchema(env.DB);
+
+	// 2. 文章接口：/api/d1/posts 或 /api/d1/posts/:slug
+	if (subpath === "posts" || subpath.startsWith("posts/")) {
+		const slugParam = subpath === "posts"
+			? ""
+			: decodeURIComponent(subpath.slice("posts/".length));
+
+		if (method === "GET") {
+			const authed = await verifySession(request, env);
+			const includeDraft = authed && url.searchParams.get("all") === "1";
+
+			if (slugParam) {
+				const post = await getD1PostBySlug(env, slugParam, authed);
+				if (!post) return json({ error: "文章不存在" }, 404);
+				return json({ post });
+			}
+
+			const sql = includeDraft
+				? "SELECT * FROM posts ORDER BY published DESC, updated DESC"
+				: "SELECT slug, title, description, category, tags, image, published, updated, draft FROM posts WHERE draft = 0 ORDER BY published DESC, updated DESC";
+			const { results } = await env.DB.prepare(sql).all();
+			return new Response(
+				JSON.stringify({
+					enabled: true,
+					posts: (results || []).map(normalizePostRow),
+				}),
+				{
+					status: 200,
+					headers: {
+						"Content-Type": "application/json",
+						"Cache-Control": includeDraft ? "no-store" : "public, max-age=15",
+						"X-Content-Type-Options": "nosniff",
+					},
+				},
+			);
+		}
+
+		// 写操作必须校验后台登录态
+		if (!(await verifySession(request, env))) {
+			return json({ error: "unauthorized" }, 401);
+		}
+
+		if (method === "POST" || method === "PUT") {
+			let body;
+			try {
+				body = await request.json();
+			} catch {
+				return json({ error: "请求体不是合法 JSON" }, 400);
+			}
+			const slug = String(body.slug || slugParam || "")
+				.trim()
+				.replace(/^\/+|\/+$/g, "");
+			const title = String(body.title || "").trim();
+			if (!slug || !title) {
+				return json({ error: "标题和路径（slug）不能为空" }, 400);
+			}
+			if (slug.includes("..")) {
+				return json({ error: "路径格式不合法" }, 400);
+			}
+
+			const nowIso = new Date().toISOString();
+			const published = String(body.published || nowIso.slice(0, 10)).trim();
+			const tags = Array.isArray(body.tags)
+				? body.tags.map((t) => String(t).trim()).filter(Boolean)
+				: String(body.tags || "")
+						.split(/[,，]/)
+						.map((t) => t.trim())
+						.filter(Boolean);
+
+			await env.DB.prepare(
+				`INSERT INTO posts (slug, title, content, description, category, tags, image, published, updated, draft)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				 ON CONFLICT(slug) DO UPDATE SET
+				   title = excluded.title,
+				   content = excluded.content,
+				   description = excluded.description,
+				   category = excluded.category,
+				   tags = excluded.tags,
+				   image = excluded.image,
+				   published = excluded.published,
+				   updated = excluded.updated,
+				   draft = excluded.draft`,
+			)
+				.bind(
+					slug,
+					title,
+					String(body.content || ""),
+					String(body.description || "").trim(),
+					String(body.category || "").trim(),
+					JSON.stringify(tags),
+					String(body.image || "").trim(),
+					published,
+					nowIso,
+					body.draft ? 1 : 0,
+				)
+				.run();
+
+			return json({ ok: true, slug, updated: nowIso });
+		}
+
+		if (method === "DELETE") {
+			if (!slugParam) return json({ error: "缺少文章路径" }, 400);
+			await env.DB.prepare("DELETE FROM posts WHERE slug = ?").bind(slugParam).run();
+			return json({ ok: true, slug: slugParam });
+		}
+
+		return json({ error: "method not allowed" }, 405);
+	}
+
+	// 3. 朋友圈动态接口：/api/d1/moments 或 /api/d1/moments/:id
+	if (subpath === "moments" || subpath.startsWith("moments/")) {
+		const idParam = subpath === "moments"
+			? ""
+			: decodeURIComponent(subpath.slice("moments/".length));
+
+		if (method === "GET") {
+			const { results } = await env.DB.prepare(
+				"SELECT * FROM moments ORDER BY pinned DESC, published DESC",
+			).all();
+			return new Response(
+				JSON.stringify({
+					enabled: true,
+					moments: (results || []).map(normalizeMomentRow),
+				}),
+				{
+					status: 200,
+					headers: {
+						"Content-Type": "application/json",
+						"Cache-Control": "public, max-age=15",
+						"X-Content-Type-Options": "nosniff",
+					},
+				},
+			);
+		}
+
+		if (!(await verifySession(request, env))) {
+			return json({ error: "unauthorized" }, 401);
+		}
+
+		if (method === "POST" || method === "PUT") {
+			let body;
+			try {
+				body = await request.json();
+			} catch {
+				return json({ error: "请求体不是合法 JSON" }, 400);
+			}
+			const content = String(body.content || "").trim();
+			if (!content) return json({ error: "动态内容不能为空" }, 400);
+			const id =
+				String(body.id || idParam || "").trim() ||
+				`m_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+			const published = String(body.published || new Date().toISOString()).trim();
+			const images = Array.isArray(body.images)
+				? body.images.map((x) => String(x).trim()).filter(Boolean)
+				: [];
+			const tags = Array.isArray(body.tags)
+				? body.tags.map((x) => String(x).trim()).filter(Boolean)
+				: [];
+
+			await env.DB.prepare(
+				`INSERT INTO moments (id, content, images, tags, pinned, published)
+				 VALUES (?, ?, ?, ?, ?, ?)
+				 ON CONFLICT(id) DO UPDATE SET
+				   content = excluded.content,
+				   images = excluded.images,
+				   tags = excluded.tags,
+				   pinned = excluded.pinned,
+				   published = excluded.published`,
+			)
+				.bind(
+					id,
+					content,
+					JSON.stringify(images),
+					JSON.stringify(tags),
+					body.pinned ? 1 : 0,
+					published,
+				)
+				.run();
+
+			return json({ ok: true, id, published });
+		}
+
+		if (method === "DELETE") {
+			if (!idParam) return json({ error: "缺少动态 ID" }, 400);
+			await env.DB.prepare("DELETE FROM moments WHERE id = ?").bind(idParam).run();
+			return json({ ok: true, id: idParam });
+		}
+
+		return json({ error: "method not allowed" }, 405);
+	}
+
+	return json({ error: "not found" }, 404);
+}

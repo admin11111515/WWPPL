@@ -29,23 +29,64 @@ const isActive = (href) => href === here;
 <aside class="admin-side" id="admin-side" aria-label="后台导航">
   <nav class="admin-side-nav">
     {
-      GROUPS.map((g) => (
-        <div class="admin-side-group">
-          <div class="admin-side-label">{g.title}</div>
-          {g.items.map((it) => (
-            <a
-              class="admin-side-item"
-              href={it.href}
-              aria-current={isActive(it.href) ? "page" : undefined}
-            >
-              <span class="admin-side-icon" set:html={uiIcon(`material-symbols:${it.icon}`)} />
-              <span>{it.name}</span>
-            </a>
-          ))}
-        </div>
-      ))
+      GROUPS.map((g) => {
+        const hasActive = g.items.some((it) => isActive(it.href));
+        if (g.collapsed) {
+          return (
+            <details class="admin-side-group admin-side-more" open={hasActive ? true : undefined}>
+              <summary class="admin-side-label admin-side-summary">
+                <span>{g.title}</span>
+                <span class="admin-side-caret" aria-hidden="true">▸</span>
+              </summary>
+              <div class="admin-side-more-items">
+                {g.items.map((it) => (
+                  <a
+                    class="admin-side-item"
+                    href={it.href}
+                    aria-current={isActive(it.href) ? "page" : undefined}
+                  >
+                    <span class="admin-side-icon" set:html={uiIcon(`material-symbols:${it.icon}`)} />
+                    <span>{it.name}</span>
+                  </a>
+                ))}
+              </div>
+            </details>
+          );
+        }
+        return (
+          <div class="admin-side-group">
+            <div class="admin-side-label">{g.title}</div>
+            {g.items.map((it) => (
+              <a
+                class="admin-side-item"
+                href={it.href}
+                aria-current={isActive(it.href) ? "page" : undefined}
+              >
+                <span class="admin-side-icon" set:html={uiIcon(`material-symbols:${it.icon}`)} />
+                <span>{it.name}</span>
+              </a>
+            ))}
+          </div>
+        );
+      })
     }
   </nav>
+  <style is:inline>
+    .admin-side-more { margin-top: 0.25rem; }
+    .admin-side-summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+      padding-right: 0.5rem;
+    }
+    .admin-side-summary::-webkit-details-marker { display: none; }
+    .admin-side-caret { transition: transform 0.18s ease; opacity: 0.6; font-size: 0.75rem; }
+    .admin-side-more[open] .admin-side-caret { transform: rotate(90deg); }
+    .admin-side-more-items { display: flex; flex-direction: column; gap: 0.125rem; margin-top: 0.25rem; }
+  </style>
 
   <div class="admin-side-foot">
     <a class="admin-side-item" href="/" target="_blank" rel="noopener">

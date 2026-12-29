@@ -47,6 +47,20 @@
 	"keep_vars": true
 
 	// ------------------------------------------------------------
+	// 【可选】Cloudflare D1 秒发数据库（写完文章/动态 0 秒上线，免等重建）
+	// 启用方式（无需任何服务器，全免费额度）：
+	//   1. Cloudflare 控制台 → Storage & Databases → D1 SQL Database → 创建数据库（如 wwppl-db）
+	//   2. Workers & Pages → firefly → Settings → Bindings → Add → D1 Database
+	//      Variable name 填：DB，选择刚才创建的数据库，保存即可（首次访问自动建表）。
+	//   3. 如需写入本文件，取消下方注释并填入你的 database_id：
+	// "d1_databases": [
+	//   {
+	//     "binding": "DB",
+	//     "database_name": "wwppl-db",
+	//     "database_id": "你的-database-id"
+	//   }
+	// ]
+	// ------------------------------------------------------------
 	// 环境变量（不要把密码/密钥写进本文件！）
 	// 在 Cloudflare 控制台配置，路径：
 	//   Workers & Pages → firefly → Settings → Variables and Secrets

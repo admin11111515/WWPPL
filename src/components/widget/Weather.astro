@@ -24,7 +24,15 @@ const COLLAPSED_HEIGHT = "9rem";
 ---
 
 <WidgetLayout name="天气预报" id="weather-widget" isCollapsed={true} collapsedHeight={COLLAPSED_HEIGHT} class={className} style={style}>
-	<div class="weather-container" data-weather-init>
+	<div
+		class="weather-container"
+		data-weather-init
+		data-city={city ?? ""}
+		data-adcode={adcode ?? ""}
+		data-cache-key={CACHE_KEY}
+		data-cache-duration={String(CACHE_DURATION)}
+		data-extended={String(extended)}
+	>
 		<!-- 加载状态 -->
 		<div class="weather-loading" data-weather-loading>
 			<div class="loading-spinner"></div>
@@ -583,8 +591,15 @@ const COLLAPSED_HEIGHT = "9rem";
 	}
 </style>
 
-<script is:inline define:vars={{ city, adcode, CACHE_KEY, CACHE_DURATION, extended }}>
-	(function () {
+<script>
+	// @ts-nocheck
+	function initWeatherContainer(container) {
+		if (!container || container.dataset.weatherReady === "1") return;
+		const city = container.dataset.city || undefined;
+		const adcode = container.dataset.adcode || undefined;
+		const CACHE_KEY = container.dataset.cacheKey || "weather_data_cache";
+		const CACHE_DURATION = Number(container.dataset.cacheDuration) || 3 * 60 * 60 * 1000;
+		const extended = container.dataset.extended !== "false";
 		// 天气数据有两个来源，主挂了立刻换备：
 		//   ① 主：uapis.cn —— 中文天气描述 + 空气质量 + 按访客 IP 自动定位，但按月记额度（见下面）。
 		//   ② 备：IP 定位（ipwho.is / api.ipapi.is 轮着试，哪家先成用哪家）+ open-meteo.com 取天气。
@@ -1102,19 +1117,15 @@ const COLLAPSED_HEIGHT = "9rem";
 			loadWeather();
 		}
 
-		// 每份脚本只认领「紧挨在自己前面」的那个实例（本组件的脚本紧跟在 widget 之后渲染）；
-		// 万一 DOM 结构变了认不出来，再退回全局扫描 —— 上面的 weatherReady 标记会挡住重复初始化。
-		function pickOwnTargets() {
-			const self = document.currentScript;
-			const host = self && self.previousElementSibling;
-			if (host && host.querySelector) {
-				const own = host.querySelector("[data-weather-init]");
-				if (own) return [own];
-			}
-			return Array.prototype.slice.call(document.querySelectorAll("[data-weather-init]"));
-		}
+		// 启动当前容器
+		initWidget(container);
+	}
 
-		// 启动
-		pickOwnTargets().forEach(initWidget);
-	})();
+	function mountAllWeatherWidgets() {
+		document.querySelectorAll("[data-weather-init]").forEach(initWeatherContainer);
+	}
+
+	mountAllWeatherWidgets();
+	document.addEventListener("swup:content:replace", mountAllWeatherWidgets);
+	document.addEventListener("astro:page-load", mountAllWeatherWidgets);
 </script>

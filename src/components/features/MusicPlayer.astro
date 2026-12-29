@@ -34,7 +34,7 @@ const widgetId =
 	id || `music-widget-${Math.random().toString(36).substring(2, 9)}`;
 ---
 
-<div id={widgetId} class:list={["music-player-widget w-full relative transition-all duration-300", className]} style={style} role="region" aria-label={i18n(I18nKey.music)}>
+<div id={widgetId} data-music-widget data-music-config={viewConfigStr} class:list={["music-player-widget w-full relative transition-all duration-300", className]} style={style} role="region" aria-label={i18n(I18nKey.music)}>
 
     <!-- Top Row: Cover & Info -->
 <div class="flex items-center gap-2 mb-2 px-1">
@@ -189,14 +189,18 @@ const widgetId =
 </div>
 </template>
 
-<script define:vars={{ viewConfigStr, widgetId }} is:inline>
-(function () {
+<script>
+// @ts-nocheck
+function initMusicWidget(widget) {
+    if (!widget || widget.dataset.musicBound === "1") return;
+    var viewConfigStr = widget.dataset.musicConfig;
+    var widgetId = widget.id;
+    if (!viewConfigStr || !widgetId) return;
     var cfg = JSON.parse(viewConfigStr);
-    var widget = document.getElementById(widgetId);
-    if (!widget) return;
 
     var mgr = window.__fireflyMusic;
     if (!mgr) return;
+    widget.dataset.musicBound = "1";
 
     // ── UI element refs ──────────────────────────────────────
     var ui = {
@@ -897,7 +901,15 @@ const widgetId =
         setLoading(true);
         mgr.init();
     }
-})();
+}
+
+function mountAllMusicWidgets() {
+    document.querySelectorAll("[data-music-widget]").forEach(initMusicWidget);
+}
+
+mountAllMusicWidgets();
+document.addEventListener("swup:content:replace", mountAllMusicWidgets);
+document.addEventListener("astro:page-load", mountAllMusicWidgets);
 </script>
 
 <style>

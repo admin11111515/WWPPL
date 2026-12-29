@@ -1,25 +1,20 @@
 /**
  * Cloudflare Worker 入口
  * ============================================================
- * 本站线上是「Worker + 静态资源」形态（见 wrangler.jsonc 里的说明），
- * Worker 默认只在「静态资源里找不到对应文件」时才被调用，
- * 所以这里要做的事只有一件：把 /api/ 下那几个需要服务端的接口接住，
- * 其余的仍然交回资源层。
- *
- * 处理逻辑没有重写，全部复用 functions/api/ 下已有的函数
- * （那批文件原本按 Pages Functions 约定写，但入参形状就是
- *  request / env，照搬即可）。
- *
- * ⚠️ 注意：只能拦「精确的接口路径」，不能笼统地拦 /api/*。
- *    /api/allPostMeta.json 是构建出来的静态文件，拦下来会把它变成 404。
+ * 本站线上是「Worker + 静态资源 + 可选 Cloudflare D1」形态，完全零服务器：
+ *   1. /api/d1/*  → Cloudflare D1 实时读写（写完秒上线，免等全站重建）
+ *   2. /api/auth/*, /api/github/*, /api/contributions → 原有后台与统计接口
+ *   3. /posts/<slug>/ → 静态层命中直接返回；若静态还没重建（404）则查 D1，
+ *      命中即实时渲染文章页（HTTP 200），真正做到「写完立刻可访问」。
  */
 
 import { onRequest as apiMiddleware } from "../functions/api/_middleware.js";
-import { json } from "../functions/api/_lib/session.js";
+import { json, verifySession } from "../functions/api/_lib/session.js";
 import { onRequest as login } from "../functions/api/auth/login.js";
 import { onRequest as logout } from "../functions/api/auth/logout.js";
 import { onRequest as status } from "../functions/api/auth/status.js";
 import { onRequest as contributions } from "../functions/api/contributions.js";
+import { getD1PostBySlug, handleD1Api } from "../functions/api/d1.js";
 import { onRequest as githubProxy } from "../functions/api/github/[[path]].js";
 
 /** 需要服务端处理的接口 —— 精确路径，一一对应 */
@@ -30,13 +25,9 @@ const API_ROUTES = {
 	"/api/contributions": contributions,
 };
 
-/** GitHub 代理走前缀匹配，/api/github/repos/... 之类全归它 */
 const GITHUB_PREFIX = "/api/github";
+const D1_PREFIX = "/api/d1";
 
-/**
- * 组装出 functions/ 里那些处理函数期望的入参形状。
- * next 默认给一个 404，正常路径下用不到，只是保证接口完整、不出现 undefined。
- */
 function pagesContext(request, env, next) {
 	return {
 		request,
@@ -47,12 +38,13 @@ function pagesContext(request, env, next) {
 	};
 }
 
-/**
- * 返回一个 Response 表示这个请求由接口接管；
- * 返回 null 表示不是本站接口，交回静态资源层。
- */
 async function handleApi(request, env) {
 	const { pathname } = new URL(request.url);
+
+	// D1 实时读写接口（文章 & 朋友圈）
+	if (pathname === D1_PREFIX || pathname.startsWith(`${D1_PREFIX}/`)) {
+		return handleD1Api(request, env);
+	}
 
 	// /api/github 下面全是仓库读写，先过登录校验再转发
 	if (pathname === GITHUB_PREFIX || pathname.startsWith(`${GITHUB_PREFIX}/`)) {
@@ -67,9 +59,124 @@ async function handleApi(request, env) {
 	return null;
 }
 
-/** 资源里没有这个文件时，用站点自己的 404 页面兜底，别让访客看到一片空白 */
+function escapeHtml(str) {
+	return String(str || "")
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		.replace(/"/g, "&quot;")
+		.replace(/'/g, "&#39;");
+}
+
+/**
+ * 为尚未经过静态构建的新 D1 文章即时渲染完整文章页。
+ * 复用博客的色相(--hue)与暗黑模式状态，客户端再用 marked 渲染完整 Markdown。
+ */
+function renderD1PostHtml(post) {
+	const title = escapeHtml(post.title);
+	const desc = escapeHtml(post.description || post.title);
+	const dateStr = escapeHtml(String(post.published || "").slice(0, 10));
+	const cat = escapeHtml(post.category || "");
+	const tagsHtml = (post.tags || [])
+		.map((t) => `<span class="tag">#${escapeHtml(t)}</span>`)
+		.join("");
+	const coverHtml = post.image
+		? `<img class="cover" src="${escapeHtml(post.image)}" alt="${title}" loading="eager" />`
+		: "";
+	// 把原文安全塞进 application/json，避免 </script> 注入
+	const rawContentJson = JSON.stringify(post.content || "").replace(/</g, "\\u003c");
+
+	return `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${title} - WWPPL Blog</title>
+  <meta name="description" content="${desc}" />
+  <link rel="icon" href="/favicon/favicon.ico" />
+  <script>
+    (function(){
+      var t = localStorage.getItem("theme") || "system";
+      var dark = t === "dark" || (t === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      if (dark) document.documentElement.classList.add("dark");
+      var hue = localStorage.getItem("hue") || "270";
+      document.documentElement.style.setProperty("--hue", hue);
+    })();
+  </script>
+  <style>
+    :root { --hue: 270; --primary: oklch(0.62 0.16 var(--hue)); --bg: #f6f7fb; --card: #ffffff; --text: #1f2328; --muted: #656d76; --line: rgba(0,0,0,0.08); }
+    html.dark { --bg: #12141a; --card: #1b1e27; --text: #e6edf3; --muted: #8b949e; --line: rgba(255,255,255,0.1); }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; }
+    .topbar { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(12px); background: color-mix(in oklab, var(--card) 82%, transparent); border-bottom: 1px solid var(--line); }
+    .topbar-in { max-width: 860px; margin: 0 auto; padding: 0.75rem 1.25rem; display: flex; align-items: center; justify-content: space-between; }
+    .topbar a { color: var(--text); text-decoration: none; font-weight: 600; font-size: 0.9375rem; }
+    .topbar a:hover { color: var(--primary); }
+    .wrap { max-width: 860px; margin: 1.75rem auto 4rem; padding: 0 1rem; }
+    article { background: var(--card); border: 1px solid var(--line); border-radius: 1rem; padding: clamp(1.25rem, 4vw, 2.5rem); box-shadow: 0 8px 30px -16px rgba(0,0,0,0.15); }
+    .cover { width: 100%; max-height: 420px; object-fit: cover; border-radius: 0.75rem; margin-bottom: 1.5rem; }
+    h1 { margin: 0 0 0.75rem; font-size: clamp(1.5rem, 3.5vw, 2.15rem); line-height: 1.3; }
+    .meta { display: flex; flex-wrap: wrap; gap: 0.625rem 1rem; color: var(--muted); font-size: 0.875rem; margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+    .tag { background: color-mix(in oklab, var(--primary) 12%, transparent); color: var(--primary); padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.8125rem; }
+    .prose img { max-width: 100%; border-radius: 0.5rem; height: auto; }
+    .prose pre { background: #161822; color: #e6edf3; padding: 1rem; border-radius: 0.625rem; overflow-x: auto; font-size: 0.875rem; }
+    .prose code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
+    .prose :not(pre) > code { background: color-mix(in oklab, var(--primary) 12%, transparent); padding: 0.15rem 0.35rem; border-radius: 0.25rem; }
+    .prose blockquote { margin: 1rem 0; padding: 0.5rem 1rem; border-left: 3px solid var(--primary); background: color-mix(in oklab, var(--primary) 6%, transparent); border-radius: 0 0.5rem 0.5rem 0; }
+    .prose a { color: var(--primary); }
+    .prose h2, .prose h3 { margin-top: 1.75rem; }
+    .prose table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+    .prose th, .prose td { border: 1px solid var(--line); padding: 0.5rem 0.75rem; text-align: left; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-in">
+      <a href="/">← 返回 WWPPL Blog</a>
+      <a href="/admin/posts/?edit=${encodeURIComponent(post.slug)}">编辑此文</a>
+    </div>
+  </header>
+  <main class="wrap">
+    <article>
+      ${coverHtml}
+      <h1>${title}</h1>
+      <div class="meta">
+        <span>发布于 ${dateStr}</span>
+        ${cat ? `<span>分类：${cat}</span>` : ""}
+        ${post.draft ? `<span class="tag">草稿预览</span>` : ""}
+        ${tagsHtml}
+      </div>
+      <div class="prose" id="d1-post-body"></div>
+    </article>
+  </main>
+  <script id="d1-post-raw" type="application/json">${rawContentJson}</script>
+  <script>
+    (function(){
+      var raw = JSON.parse(document.getElementById("d1-post-raw").textContent || '""');
+      var el = document.getElementById("d1-post-body");
+      function renderFallback(md) {
+        return md
+          .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+          .replace(/^### (.+)$/gm,"<h3>$1</h3>")
+          .replace(/^## (.+)$/gm,"<h2>$1</h2>")
+          .replace(/^# (.+)$/gm,"<h1>$1</h1>")
+          .replace(/!\\[([^\\]]*)\\]\\(([^)]+)\\)/g,'<img src="$2" alt="$1" />')
+          .replace(/\\[([^\\]]+)\\]\\(([^)]+)\\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>')
+          .replace(/\\*\\*(.+?)\\*\\*/g,"<strong>$1</strong>")
+          .replace(/\\n\\n/g,"</p><p>");
+      }
+      var s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/marked/marked.min.js";
+      s.onload = function(){ el.innerHTML = window.marked ? window.marked.parse(raw) : "<p>" + renderFallback(raw) + "</p>"; };
+      s.onerror = function(){ el.innerHTML = "<p>" + renderFallback(raw) + "</p>"; };
+      document.head.appendChild(s);
+    })();
+  </script>
+</body>
+</html>`;
+}
+
 async function notFoundPage(request, env) {
-	// 传字符串而不是 URL 对象：fetch 的入参在各运行时里对 URL 对象的支持并不一致
 	const page = await env.ASSETS.fetch(new URL("/404.html", request.url).toString());
 	if (page.ok) {
 		return new Response(page.body, { status: 404, headers: page.headers });
@@ -87,7 +194,29 @@ export default {
 		}
 
 		const response = await env.ASSETS.fetch(request);
-		if (response.status === 404) return notFoundPage(request, env);
+		if (response.status === 404) {
+			// 新发在 Cloudflare D1 的文章：静态层 404 时直接查 D1 实时渲染（免等重建）
+			if (pathname.startsWith("/posts/") && env?.DB) {
+				const slug = decodeURIComponent(
+					pathname.replace(/^\/posts\//, "").replace(/\/+$/, ""),
+				);
+				if (slug) {
+					const authed = await verifySession(request, env);
+					const post = await getD1PostBySlug(env, slug, authed);
+					if (post) {
+						return new Response(renderD1PostHtml(post), {
+							status: 200,
+							headers: {
+								"Content-Type": "text/html; charset=utf-8",
+								"Cache-Control": post.draft ? "no-store" : "public, max-age=15",
+								"X-Content-Type-Options": "nosniff",
+							},
+						});
+					}
+				}
+			}
+			return notFoundPage(request, env);
+		}
 		return response;
 	},
 };

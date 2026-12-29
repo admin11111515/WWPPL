@@ -270,6 +270,7 @@ import { uiIcon } from "@/constants/ui-icons";
           </label>
         </div>
         <div class="submit-row">
+          <button class="btn btn-primary hidden" id="d1-moment-btn" onclick="submitMomentToD1()" title="写入 Cloudflare D1，免 Gist 配置、0 秒上线">⚡ 秒发动态</button>
           <button class="btn btn-primary" id="submit-btn" onclick="submitMoment()">发布</button>
           <span class="draft-hint" id="draft-hint"></span>
         </div>
@@ -918,6 +919,50 @@ import { uiIcon } from "@/constants/ui-icons";
         renderImgs();
         validateAndLoad();
       });
+    })();
+  </script>
+  <script is:inline>
+    (function () {
+      var btn = document.getElementById("d1-moment-btn");
+      if (!btn) return;
+      fetch("/api/d1/status")
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (d && d.enabled) btn.classList.remove("hidden");
+        })
+        .catch(function () {});
+
+      window.submitMomentToD1 = async function () {
+        var content = (document.getElementById("content-input")?.value || "").trim();
+        if (!content) {
+          if (typeof toast === "function") toast("请输入动态内容", "err");
+          return;
+        }
+        var tags = (document.getElementById("tags-input")?.value || "")
+          .split(/[,，]/)
+          .map(function (t) { return t.trim(); })
+          .filter(Boolean);
+        var pinned = Boolean(document.getElementById("pinned-input")?.checked);
+        var images = Array.isArray(window.currentImages) ? window.currentImages : [];
+        btn.disabled = true;
+        btn.textContent = "秒发中…";
+        try {
+          var res = await fetch("/api/d1/moments", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ content: content, tags: tags, pinned: pinned, images: images }),
+          });
+          var data = await res.json();
+          if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+          if (typeof toast === "function") toast("动态已秒发上线 ✓", "ok");
+          if (document.getElementById("content-input")) document.getElementById("content-input").value = "";
+        } catch (e) {
+          if (typeof toast === "function") toast("秒发失败：" + e.message, "err");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "⚡ 秒发动态";
+        }
+      };
     })();
   </script>
 </body>

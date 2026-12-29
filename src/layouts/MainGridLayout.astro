@@ -340,24 +340,11 @@ const fullscreenCarouselInterval = Math.max(
          data-fullscreen-carousel-enabled={fullscreenCarouselEnabledDefault}
          data-fullscreen-carousel-switchable={fullscreenCarouselSwitchable}
          data-fullscreen-carousel-interval={fullscreenCarouselInterval}>
-        <!-- Mobile: 默认渲染第一张，其余放入 template 避免浏览器预加载 -->
+        <!-- Mobile: 所有帧放进 template，首屏仅按当前视口断点同步挂载对应端，避免桌面/移动双端同时下载 -->
         {backgroundImages.mobile.length > 0 && (
-            <div class="banner-image-slot-mobile absolute inset-0 block lg:hidden">
-                <ImageWrapper
-                    alt="站点背景（移动端）"
-                    class="object-cover h-full w-full"
-                    src={backgroundImages.mobile[0]}
-                    fallbackSrcs={backgroundWallpaper.fallback?.mobile}
-                    position={backgroundWallpaper.banner?.position}
-                    widths={[640, 750, 1080]}
-                    sizes="100vw"
-                    loading="eager"
-                    fetchpriority="high"
-                    quality={mobileQuality}
-                />
-            </div>
+            <div class="banner-image-slot-mobile absolute inset-0 block lg:hidden"></div>
         )}
-        {backgroundImages.mobile.slice(1).map((src) => (
+        {backgroundImages.mobile.map((src) => (
             <template class="banner-tpl-mobile">
                 <ImageWrapper
                     alt="站点背景（移动端）"
@@ -373,25 +360,11 @@ const fullscreenCarouselInterval = Math.max(
                 />
             </template>
         ))}
-        <!-- Desktop: 默认渲染第一张，其余放入 template -->
+        <!-- Desktop: 所有帧放进 template，首屏仅按当前视口断点同步挂载对应端 -->
         {backgroundImages.desktop.length > 0 && (
-            <div class="banner-image-slot-desktop absolute inset-0 hidden lg:block">
-                <ImageWrapper
-                    id="banner"
-                    alt="站点背景（桌面端）"
-                    class="object-cover h-full"
-                    src={backgroundImages.desktop[0]}
-                    fallbackSrcs={backgroundWallpaper.fallback?.desktop}
-                    position={backgroundWallpaper.banner?.position}
-                    widths={[1280, 1920, 2560]}
-                    sizes="100vw"
-                    loading="eager"
-                    fetchpriority="high"
-                    quality={configQuality}
-                />
-            </div>
+            <div class="banner-image-slot-desktop absolute inset-0 hidden lg:block"></div>
         )}
-        {backgroundImages.desktop.slice(1).map((src) => (
+        {backgroundImages.desktop.map((src) => (
             <template class="banner-tpl-desktop">
                 <ImageWrapper
                     id="banner"
@@ -410,32 +383,14 @@ const fullscreenCarouselInterval = Math.max(
         ))}
     </div>
 
-    <!-- 客户端随机选择图片脚本 -->
+    <!-- 按当前视口断点挂载首张壁纸（只拉当前端，不浪费另一端带宽；横竖屏/窗口跨 1024px 时按需补挂） -->
     <script is:inline data-swup-ignore-script>
-        (function randomizeBannerImage() {
+        (function mountActiveBannerImage() {
             var container = document.getElementById('banner-images-container');
             if (!container) return;
 
             var mobileCount = parseInt(container.dataset.mobileCount || '0', 10);
             var desktopCount = parseInt(container.dataset.desktopCount || '0', 10);
-
-            if (mobileCount <= 1 && desktopCount <= 1) return;
-
-            // 保存 SSR 初始第一张图的 HTML，供后续轮播收集完整帧序列使用
-            if (typeof window.__bannerInitialFrameHtml === 'undefined') {
-                window.__bannerInitialFrameHtml = {};
-            }
-
-            function rememberInitialFrame(slotClass) {
-                var slot = container.querySelector('.' + slotClass);
-                if (!slot) return;
-                if (!window.__bannerInitialFrameHtml[slotClass]) {
-                    window.__bannerInitialFrameHtml[slotClass] = slot.innerHTML;
-                }
-            }
-
-            rememberInitialFrame('banner-image-slot-mobile');
-            rememberInitialFrame('banner-image-slot-desktop');
 
             // F5 刷新重置，Swup 切换保留
             if (typeof window.__bannerRandomIndex === 'undefined') {
@@ -445,20 +400,36 @@ const fullscreenCarouselInterval = Math.max(
                 };
             }
 
-            // 从 template 替换默认图片（index 0 = 已渲染的默认图，>0 = template）
-            function applyRandom(slotClass, tplClass, randomIndex) {
-                if (randomIndex === 0) return;
+            function mountSlot(slotClass, tplClass, index) {
                 var slot = container.querySelector('.' + slotClass);
+                if (!slot || slot.dataset.mounted === '1') return;
                 var templates = container.querySelectorAll('.' + tplClass);
-                if (!slot || !templates.length) return;
-                var tpl = templates[randomIndex - 1];
+                var tpl = templates[index] || templates[0];
                 if (!tpl) return;
                 slot.innerHTML = '';
                 slot.appendChild(tpl.content.cloneNode(true));
+                slot.dataset.mounted = '1';
             }
 
-            applyRandom('banner-image-slot-mobile', 'banner-tpl-mobile', window.__bannerRandomIndex.mobile);
-            applyRandom('banner-image-slot-desktop', 'banner-tpl-desktop', window.__bannerRandomIndex.desktop);
+            function syncByViewport() {
+                if (window.innerWidth >= 1024) {
+                    mountSlot('banner-image-slot-desktop', 'banner-tpl-desktop', window.__bannerRandomIndex.desktop);
+                } else {
+                    mountSlot('banner-image-slot-mobile', 'banner-tpl-mobile', window.__bannerRandomIndex.mobile);
+                }
+            }
+
+            syncByViewport();
+
+            if (!window.__wwBannerBpBound && window.matchMedia) {
+                window.__wwBannerBpBound = true;
+                var mq = window.matchMedia('(min-width: 1024px)');
+                if (mq.addEventListener) {
+                    mq.addEventListener('change', syncByViewport);
+                } else if (mq.addListener) {
+                    mq.addListener(syncByViewport);
+                }
+            }
         })();
     </script>
 
@@ -571,15 +542,6 @@ const fullscreenCarouselInterval = Math.max(
             function collectFrames(slotClass, tplClass) {
                 if (window.__bannerCarouselFrames[slotClass]) return;
                 var frames = [];
-                var initialFrame =
-                    window.__bannerInitialFrameHtml &&
-                    window.__bannerInitialFrameHtml[slotClass];
-                var slot = container.querySelector('.' + slotClass);
-                if (initialFrame) {
-                    frames.push(initialFrame);
-                } else if (slot) {
-                    frames.push(slot.innerHTML);
-                }
                 var tpls = container.querySelectorAll('.' + tplClass);
                 for (var i = 0; i < tpls.length; i++) {
                     // 直接读取 template 的 innerHTML，不创建真实 DOM 节点，避免触发图片加载

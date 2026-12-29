@@ -194,6 +194,93 @@ const postsConfig = JSON.stringify(externalPostsConfig);
     }
 
     .preview-empty { padding: 2.5rem 1rem; }
+
+    /* ===== 沉浸式写作首屏 + 右侧发布设置抽屉 ===== */
+    .title-hero {
+      width: 100%;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text);
+      font-size: clamp(1.35rem, 2.6vw, 1.85rem);
+      font-weight: 700;
+      line-height: 1.35;
+      padding: 0.25rem 0 0.5rem;
+      border-bottom: 1px solid var(--line-soft);
+      margin-bottom: 0.625rem;
+    }
+    .title-hero::placeholder { color: var(--text-3); font-weight: 600; }
+    .meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.375rem;
+      margin-bottom: 0.875rem;
+    }
+    .meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.2rem 0.6rem;
+      border-radius: 999px;
+      border: 1px solid var(--line-soft);
+      background: var(--card-bg-soft);
+      color: var(--text-2);
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .meta-pill:hover { border-color: var(--primary-soft); color: var(--accent-ink); }
+    .meta-pill.is-draft { border-color: color-mix(in oklab, var(--warn, #e5a00d) 55%, transparent); color: var(--warn, #b7791f); }
+    .meta-pill.is-d1-on { border-color: color-mix(in oklab, #10b981 50%, transparent); background: color-mix(in oklab, #10b981 10%, transparent); color: #059669; font-weight: 600; }
+    html.dark .meta-pill.is-d1-on { color: #34d399; }
+
+    /* 右侧发布设置抽屉 */
+    .settings-mask {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .settings-mask.open { opacity: 1; pointer-events: auto; }
+    .settings-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 95;
+      width: min(440px, 92vw);
+      background: var(--card-bg);
+      border-left: 1px solid var(--line-soft);
+      box-shadow: -12px 0 36px -12px rgba(0, 0, 0, 0.25);
+      transform: translateX(100%);
+      transition: transform 0.22s ease;
+      display: flex;
+      flex-direction: column;
+    }
+    .settings-drawer.open { transform: translateX(0); }
+    .settings-drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 1rem 1.25rem;
+      border-bottom: 1px solid var(--line-soft);
+      font-weight: 700;
+      font-size: 0.9375rem;
+    }
+    .settings-drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 1rem 1.25rem 2rem;
+    }
+    #vditor-host {
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid var(--line-soft);
+    }
   </style>
 </head>
 <body class={adminBodyClass}>
@@ -263,72 +350,38 @@ const postsConfig = JSON.stringify(externalPostsConfig);
         </div>
       </aside>
 
-      <!-- ===== 右：编辑器 ===== -->
+      <!-- ===== 右：编辑器（沉浸式首屏：标题 + 胶囊 + Vditor，次要字段收进右侧抽屉） ===== -->
       <main class="card editor-card" id="editor-card">
         <div class="editor-body">
           <div class="editor-head">
             <div class="field-label"><span class="icon" set:html={uiIcon("fluent-color:clipboard-text-edit-24")} /> <span id="editor-title">写文章</span></div>
-            {/* 2026-10-05：写文章时左边那栏列表用不上，收起来把整行让给正文。
-                状态记在本机，下次进来保持；窄屏本来就是单栏，那边不显示这个开关。 */}
-            <div class="editor-head-actions">
+            <div class="editor-head-actions" style="display:flex;">
+              <button type="button" class="btn btn-sm btn-ghost" onclick="WBPostsPro.importMd()" title="导入本地 .md 文件（自动解析标题与标签）">导入 .md</button>
+              <input type="file" id="import-md-file" accept=".md,.mdx,text/markdown" class="hidden" />
+              <button type="button" class="btn btn-sm btn-ghost" onclick="WBPostsPro.openSettings()">⚙ 发布设置</button>
               <button type="button" class="btn btn-sm btn-ghost" id="list-toggle" aria-pressed="false" onclick="togglePostList()">隐藏列表</button>
             </div>
           </div>
 
-          <div class="form-grid">
-            <div class="field full">
-              <div class="field-label">标题</div>
-              <input type="text" class="input-single" id="title-input" placeholder="文章标题" />
-            </div>
-            <div class="field">
-              <div class="field-label">路径（slug）</div>
-              <input type="text" class="input-single" id="slug-input" placeholder="留空按标题生成" />
-              <div class="field-hint slug-hint" id="slug-hint"></div>
-            </div>
-            <div class="field">
-              <div class="field-label">分类</div>
-              <input type="text" class="input-single" id="category-input" list="category-options" placeholder="如：life" />
-              <div class="field-hint">可点右侧箭头选已有分类，避免同一个分类被拼成两种写法</div>
-            </div>
-            <div class="field">
-              <div class="field-label">标签（逗号分隔）</div>
-              <input type="text" class="input-single" id="tags-input" list="tag-options" placeholder="如：Astro, 性能" />
-            </div>
-            <div class="field">
-              <div class="field-label">发布日期</div>
-              {/* 旁边那两个字是视觉标签、不是 label，补一个名字给读屏和自动化 */}
-              <input type="date" id="date-input" aria-label="发布日期" />
-            </div>
-            <div class="field full">
-              <div class="field-label">摘要（可选）</div>
-              <input type="text" class="input-single" id="description-input" placeholder="一句话说明这篇写了什么" />
-            </div>
-            <div class="field full">
-              <div class="field-label">封面</div>
-              <div class="cover-row">
-                <input type="text" class="input-single" id="cover-input" placeholder="https://… 或 /images/posts/…" />
-                <button class="btn btn-sm" id="cover-upload-btn" onclick="pickCover()">上传图片</button>
-                <input type="file" id="cover-file" accept="image/*" class="hidden" />
-              </div>
-              <div class="cover-preview hidden" id="cover-preview">
-                <img id="cover-preview-img" alt="封面预览" loading="lazy" />
-              </div>
-            </div>
-            <div class="field full">
-              <label class="checkbox-row">
-                <input type="checkbox" id="draft-input" />
-                存为草稿（保存后不对外展示）
-              </label>
-            </div>
+          <input type="text" class="title-hero" id="title-input" placeholder="输入文章标题…" />
+
+          <div class="meta-pills">
+            <button type="button" class="meta-pill" id="pill-cat" onclick="WBPostsPro.openSettings()">分类：未分类</button>
+            <button type="button" class="meta-pill" id="pill-tags" onclick="WBPostsPro.openSettings()">添加标签</button>
+            <button type="button" class="meta-pill" id="pill-date" onclick="WBPostsPro.openSettings()">今天</button>
+            <button type="button" class="meta-pill" id="pill-cover" onclick="WBPostsPro.openSettings()">设置封面</button>
+            <button type="button" class="meta-pill" id="pill-draft" onclick="WBPostsPro.openSettings()">公开</button>
+            <span class="meta-pill" id="d1-mode-badge">检测发布模式…</span>
           </div>
 
           {/* 分类 / 标签的可选项，由脚本按已有文章填进去 */}
           <datalist id="category-options"></datalist>
           <datalist id="tag-options"></datalist>
 
-          <div class="field" style="margin-top:1rem;">
-            <div class="field-label">正文（Markdown，图片可直接拖进来）</div>
-            <div class="editor-container" id="editor-container" data-mobile-pane="edit">
+          <div class="field" style="margin-top:0.25rem;">
+            {/* Vditor 现代编辑器挂载点（支持即时渲染/所见即所得/分屏，CDN 不可用时自动退回下方原编辑器） */}
+            <div id="vditor-host"></div>
+            <div class="editor-container hidden" id="editor-container" data-mobile-pane="edit">
               <!-- 编辑窗格 -->
               <div class="editor-pane" data-pane="edit">
                 <div class="editor-pane-header">
@@ -388,7 +441,9 @@ const postsConfig = JSON.stringify(externalPostsConfig);
         </div>
 
         <div class="editor-actions">
-          <button class="btn btn-primary" id="save-btn" onclick="savePost()">发布文章</button>
+          <button class="btn btn-primary hidden" id="d1-publish-btn" onclick="WBPostsPro.saveToD1()" title="写入 Cloudflare D1，0 秒上线无需等待重建">⚡ 秒发上线</button>
+          <button class="btn btn-primary" id="save-btn" onclick="savePost()">提交到仓库</button>
+          <button class="btn btn-ghost" type="button" onclick="WBPostsPro.openSettings()">发布设置</button>
           <div class="edit-bar hidden" id="edit-bar">
             <button class="btn btn-ghost" onclick="cancelEdit()">取消编辑</button>
             <a class="btn btn-ghost hidden" id="view-post-btn" href="#" target="_blank" rel="noopener">查看前台</a>
@@ -397,6 +452,58 @@ const postsConfig = JSON.stringify(externalPostsConfig);
         </div>
       </main>
     </div>
+
+    {/* 右侧滑出的发布设置抽屉（收起次要字段，首屏留给写作） */}
+    <div class="settings-mask" id="post-settings-mask" onclick="WBPostsPro.closeSettings()"></div>
+    <aside class="settings-drawer" id="post-settings-drawer" aria-label="发布设置">
+      <div class="settings-drawer-head">
+        <span>发布设置</span>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="WBPostsPro.closeSettings()">完成</button>
+      </div>
+      <div class="settings-drawer-body">
+        <div class="form-grid" style="grid-template-columns:1fr;">
+          <div class="field">
+            <div class="field-label">路径（slug）</div>
+            <input type="text" class="input-single" id="slug-input" placeholder="留空按标题生成" />
+            <div class="field-hint slug-hint" id="slug-hint"></div>
+          </div>
+          <div class="field">
+            <div class="field-label">分类</div>
+            <input type="text" class="input-single" id="category-input" list="category-options" placeholder="如：life" />
+            <div class="field-hint">可点右侧箭头选已有分类，避免同一个分类被拼成两种写法</div>
+          </div>
+          <div class="field">
+            <div class="field-label">标签（逗号分隔）</div>
+            <input type="text" class="input-single" id="tags-input" list="tag-options" placeholder="如：Astro, 性能" />
+          </div>
+          <div class="field">
+            <div class="field-label">发布日期</div>
+            <input type="date" id="date-input" aria-label="发布日期" />
+          </div>
+          <div class="field">
+            <div class="field-label">摘要（可选）</div>
+            <input type="text" class="input-single" id="description-input" placeholder="一句话说明这篇写了什么" />
+          </div>
+          <div class="field">
+            <div class="field-label">封面</div>
+            <div class="cover-row">
+              <input type="text" class="input-single" id="cover-input" placeholder="https://… 或 /images/posts/…" />
+              <button class="btn btn-sm" id="cover-upload-btn" onclick="pickCover()">上传图片</button>
+              <input type="file" id="cover-file" accept="image/*" class="hidden" />
+            </div>
+            <div class="cover-preview hidden" id="cover-preview">
+              <img id="cover-preview-img" alt="封面预览" loading="lazy" />
+            </div>
+          </div>
+          <div class="field">
+            <label class="checkbox-row">
+              <input type="checkbox" id="draft-input" />
+              存为草稿（保存后不对外展示）
+            </label>
+          </div>
+        </div>
+      </div>
+    </aside>
 
   </div>
 
@@ -1916,5 +2023,6 @@ const postsConfig = JSON.stringify(externalPostsConfig);
       if (readBuildWatch()) pollBuild();
     });
   </script>
+  <script is:inline src="/js/admin-vditor.js"></script>
 </body>
 </html>
