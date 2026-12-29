@@ -44,22 +44,18 @@
 	//    会把控制台里加的**普通变量（Text）**覆盖掉。
 	//    注意区分类型：**Secret 不会被部署删掉，Text 会**。
 	//    所以真正稳妥是两件都做 —— 值用 Secret 存，同时打开这个开关。
-	"keep_vars": true
+	"keep_vars": true,
 
-	// ------------------------------------------------------------
-	// 【可选】Cloudflare D1 秒发数据库（写完文章/动态 0 秒上线，免等重建）
-	// 启用方式（无需任何服务器，全免费额度）：
-	//   1. Cloudflare 控制台 → Storage & Databases → D1 SQL Database → 创建数据库（如 wwppl-db）
-	//   2. Workers & Pages → firefly → Settings → Bindings → Add → D1 Database
-	//      Variable name 填：DB，选择刚才创建的数据库，保存即可（首次访问自动建表）。
-	//   3. 如需写入本文件，取消下方注释并填入你的 database_id：
-	// "d1_databases": [
-	//   {
-	//     "binding": "DB",
-	//     "database_name": "wwppl-db",
-	//     "database_id": "你的-database-id"
-	//   }
-	// ]
+	// Cloudflare D1 秒发数据库（免费层：5 GB 存储 / 每日 500 万读 / 10 万写）
+	// 首次访问 /api/d1/* 会自动建表，写完文章/朋友圈 0 秒上线，免等全站重建。
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "wwppl-db",
+			"database_id": "441bcf02-5f7b-4a82-9a6b-eda7c5fdc99b"
+		}
+	]
+
 	// ------------------------------------------------------------
 	// 环境变量（不要把密码/密钥写进本文件！）
 	// 在 Cloudflare 控制台配置，路径：
