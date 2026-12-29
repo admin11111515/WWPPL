@@ -38,7 +38,7 @@ const allTags = [...new Set(albums.flatMap((a) => a.tags || []))].sort();
           <div
             class="h-8 w-8 rounded-lg bg-transparent flex items-center justify-center text-white dark:text-black/70"
           >
-            <Icon is:inline name="fluent-color:image-24" class="text-[1.5rem]" />
+            <Icon is:inline name="material-symbols:image-outline-rounded" class="text-[1.5rem]" />
           </div>
           <div class="text-3xl font-bold text-neutral-900 dark:text-neutral-100">
             {title}
@@ -56,7 +56,7 @@ const allTags = [...new Set(albums.flatMap((a) => a.tags || []))].sort();
         <gallery-filter class="mb-6">
           <div class="relative mb-3">
             <Icon is:inline
-              name="fluent-color:search-visual-24"
+              name="material-symbols:search-rounded"
               class="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400 dark:text-neutral-500 text-lg pointer-events-none"
             />
             <input
@@ -113,7 +113,7 @@ const allTags = [...new Set(albums.flatMap((a) => a.tags || []))].sort();
             <div class="relative w-40 h-28">
               <AmbientScene scene="fireflies" interactive opacity={0.85} />
             </div>
-            <Icon is:inline name="fluent-color:search-visual-24" class="text-4xl mb-3" />
+            <Icon is:inline name="material-symbols:search-rounded" class="text-4xl mb-3" />
             <div class="text-sm">{i18n(I18nKey.searchNoResults)}</div>
           </div>
         </>
@@ -123,7 +123,7 @@ const allTags = [...new Set(albums.flatMap((a) => a.tags || []))].sort();
               实测小方块飘着几颗暖点时，读起来像卡上落了灰；铺满之后才像「这个区域是活的」。
               内容要 relative z-10 才盖得住它。 */}
           <AmbientScene scene="fireflies" interactive opacity={0.85} />
-          <Icon is:inline name="fluent-color:image-24" class="relative z-10 text-6xl mb-4 opacity-50" />
+          <Icon is:inline name="material-symbols:image-outline-rounded" class="relative z-10 text-6xl mb-4 opacity-50" />
           <p class="relative z-10 text-lg">{i18n(I18nKey.galleryNoAlbums)}</p>
           <a
             href="/archive/"

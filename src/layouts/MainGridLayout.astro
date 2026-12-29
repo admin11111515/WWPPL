@@ -757,7 +757,7 @@ const fullscreenCarouselInterval = Math.max(
         <div class="banner-page-title-overlay absolute inset-0 z-20 hidden lg:flex items-center justify-center pointer-events-none">
             <div class="w-4/5 lg:w-3/4 text-center mb-0">
                 <div class="banner-page-title font-bold text-white leading-tight inline-flex items-center justify-center gap-3">
-                    {/* <Icon is:inline name="fluent-color:bookmark-24" class="banner-page-title-icon" /> */}
+                    {/* <Icon is:inline name="material-symbols:bookmark-outline-rounded" class="banner-page-title-icon" /> */}
                     <span class="banner-page-title-text">{title}</span>
                 </div>
             </div>
@@ -774,19 +774,19 @@ const fullscreenCarouselInterval = Math.max(
                     </div>
                     <div class="banner-post-meta-list flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-white/90 text-sm md:text-base">
                         <span class="inline-flex items-center gap-1.5">
-                            <Icon is:inline name="fluent-color:calendar-24" class="text-[1.05em]" />
+                            <Icon is:inline name="material-symbols:calendar-today-outline-rounded" class="text-[1.05em]" />
                             <span>{i18n(I18nKey.publishedAt)} {formatDateToYYYYMMDD(bannerPostMeta.published)}</span>
                         </span>
                         {bannerPostMeta.updated &&
                             bannerPostMeta.updated.getTime() !== bannerPostMeta.published.getTime() && (
                                 <span class="inline-flex items-center gap-1.5">
-                                    <Icon is:inline name="fluent-color:arrow-clockwise-dashes-24" class="text-[1.05em]" />
+                                    <Icon is:inline name="material-symbols:autorenew-rounded" class="text-[1.05em]" />
                                     <span>{i18n(I18nKey.updatedAt)} {formatDateToYYYYMMDD(bannerPostMeta.updated)}</span>
                                 </span>
                             )}
                         {typeof bannerPostMeta.words === "number" && (
                             <span class="inline-flex items-center gap-1.5">
-                                <Icon is:inline name="fluent-color:edit-24" class="text-[1.05em]" />
+                                <Icon is:inline name="material-symbols:edit-outline-rounded" class="text-[1.05em]" />
                                 <span>
                                     {bannerPostMeta.words} {i18n(bannerPostMeta.words === 1 ? I18nKey.wordCount : I18nKey.wordsCount)}
                                 </span>
@@ -794,7 +794,7 @@ const fullscreenCarouselInterval = Math.max(
                         )}
                         {typeof bannerPostMeta.minutes === "number" && (
                             <span class="inline-flex items-center gap-1.5">
-                                <Icon is:inline name="fluent-color:clock-24" class="text-[1.05em]" />
+                                <Icon is:inline name="material-symbols:schedule-outline-rounded" class="text-[1.05em]" />
                                 <span>
                                     {bannerPostMeta.minutes} {i18n(bannerPostMeta.minutes === 1 ? I18nKey.minuteCount : I18nKey.minutesCount)} · {i18n(I18nKey.readTime)}
                                 </span>
@@ -985,9 +985,52 @@ const fullscreenCarouselInterval = Math.max(
 
 <FloatingControls headings={headings} />
 
+<div id="reading-progress-bar" aria-hidden="true"></div>
+
+<script>
+  if (!window.__wwpplReadProgressBound) {
+    window.__wwpplReadProgressBound = true;
+    const updateProgress = () => {
+      const bar = document.getElementById("reading-progress-bar");
+      if (!bar) return;
+      const isPost = location.pathname.startsWith("/posts/");
+      if (!isPost) {
+        bar.style.opacity = "0";
+        bar.style.transform = "scaleX(0)";
+        return;
+      }
+      const doc = document.documentElement;
+      const scrollTop = window.scrollY || doc.scrollTop || 0;
+      const max = Math.max(1, doc.scrollHeight - window.innerHeight);
+      const ratio = Math.min(1, Math.max(0, scrollTop / max));
+      bar.style.opacity = ratio > 0.01 ? "1" : "0";
+      bar.style.transform = `scaleX(${ratio})`;
+    };
+    window.addEventListener("scroll", updateProgress, { passive: true });
+    window.addEventListener("resize", updateProgress, { passive: true });
+    document.addEventListener("swup:contentReplaced", updateProgress);
+    updateProgress();
+  }
+</script>
+
 </Layout>
 
 <style is:global>
+  #reading-progress-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2.5px;
+    background: var(--primary);
+    transform-origin: left center;
+    transform: scaleX(0);
+    opacity: 0;
+    z-index: 999;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.08s linear;
+  }
+
   /* 右侧栏平滑过渡 */
   #right-sidebar {
     transition: opacity 0.35s ease-in-out,

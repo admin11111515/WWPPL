@@ -21,7 +21,7 @@ const pinnedMoments = moments
         <span>返回说说</span>
       </a>
       <div class="pinned-page-title">
-        <Icon is:inline name="fluent-color:pin-24" class="pinned-title-icon" />
+        <Icon is:inline name="material-symbols:keep-outline-rounded" class="pinned-title-icon" />
         <p style="var(--color-neutral-400)">置顶说说</p>
         <span class="pinned-count">{pinnedMoments.length} 条</span>
       </div>
@@ -40,7 +40,7 @@ const pinnedMoments = moments
     ) : (
       <div class="empty-state">
         <div class="empty-icon">
-          <Icon is:inline name="fluent-color:pin-24" />
+          <Icon is:inline name="material-symbols:keep-outline-rounded" />
         </div>
         <p class="empty-title">还没有置顶任何说说</p>
         <p class="empty-desc">在说说的 frontmatter 中添加 pinned: true 即可置顶</p>

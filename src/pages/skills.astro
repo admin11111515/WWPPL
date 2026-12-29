@@ -36,17 +36,17 @@ const getCategoryText = (category: string) => {
 const getCategoryIcon = (category: string) => {
 	switch (category) {
 		case "frontend":
-			return "fluent-color:globe-24";
+			return "material-symbols:language";
 		case "backend":
-			return "fluent-color:database-24";
+			return "material-symbols:database-outline";
 		case "database":
-			return "fluent-color:database-24";
+			return "material-symbols:database-outline";
 		case "tools":
-			return "fluent-color:wrench-24";
+			return "material-symbols:build-outline-rounded";
 		case "other":
-			return "fluent-color:apps-24";
+			return "material-symbols:grid-view-outline-rounded";
 		default:
-			return "fluent-color:apps-list-24";
+			return "material-symbols:format-list-bulleted-rounded";
 	}
 };
 
@@ -54,7 +54,7 @@ const filterTabs = [
 	{
 		value: "all",
 		label: i18n(I18nKey.friendsFilterAll),
-		icon: "fluent-color:apps-24",
+		icon: "material-symbols:grid-view-outline-rounded",
 		count: skillsData.length,
 	},
 	...categories.map((category) => ({
@@ -101,7 +101,7 @@ const subtitle = i18n(I18nKey.skillsSubtitle);
 
 			<div id="no-results" class="hidden text-center py-16">
 				<Icon is:inline
-					name="fluent-color:search-visual-24"
+					name="material-symbols:search-rounded"
 					class="text-6xl text-black/15 dark:text-white/15 mb-4"
 				/>
 				<p class="text-black/40 dark:text-white/40 text-lg">

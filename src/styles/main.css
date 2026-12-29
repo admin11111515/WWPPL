@@ -428,8 +428,8 @@ html {
     }
 
     .meta-icon {
-        @apply w-8 h-8 transition-colors duration-150 rounded-md flex items-center justify-center bg-(--btn-regular-bg)
-        text-(--btn-content) mr-2
+        @apply w-4 h-4 transition-colors duration-150 flex items-center justify-center
+        text-neutral-400 dark:text-neutral-500 mr-1.5
     }
     .with-divider {
         @apply before:content-['/'] before:ml-1.5 before:mr-1.5 before:text-(--meta-divider) before:text-sm

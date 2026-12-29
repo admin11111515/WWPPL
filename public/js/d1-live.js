@@ -108,6 +108,12 @@
 
 		if (added > 0) {
 			container.insertBefore(frag, container.firstChild);
+			var countEl = document.getElementById("bento-post-count");
+			if (countEl && !countEl.dataset.d1Added) {
+				countEl.dataset.d1Added = "1";
+				var base = parseInt(countEl.textContent || "0", 10);
+				if (!Number.isNaN(base)) countEl.textContent = String(base + added);
+			}
 		}
 	}
 

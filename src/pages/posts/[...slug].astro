@@ -250,7 +250,7 @@ const relatedPosts = await getRelatedPosts(entry, 5);
           <div
             class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"
           >
-            <Icon is:inline name="fluent-color:document-text-24" />
+            <Icon is:inline name="material-symbols:article-outline-rounded" />
           </div>
           <div class="text-sm">
             {remarkPluginFrontmatter.words}
@@ -261,7 +261,7 @@ const relatedPosts = await getRelatedPosts(entry, 5);
           <div
             class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"
           >
-            <Icon is:inline name="fluent-color:clock-24" />
+            <Icon is:inline name="material-symbols:schedule-outline-rounded" />
           </div>
           <div class="text-sm">
             {remarkPluginFrontmatter.minutes}
@@ -280,7 +280,7 @@ const relatedPosts = await getRelatedPosts(entry, 5);
             <div
               class="transition h-6 w-6 rounded-md bg-black/5 dark:bg-white/10 text-black/50 dark:text-white/50 flex items-center justify-center mr-2"
             >
-              <Icon is:inline name="fluent-color:lock-closed-24" />
+              <Icon is:inline name="material-symbols:lock-outline" />
             </div>
             <div class="text-sm">
               {i18n(I18nKey.postEncrypted)}
@@ -368,8 +368,8 @@ const relatedPosts = await getRelatedPosts(entry, 5);
                         <Icon is:inline
                           name={sponsorConfig.showButtonInPost &&
                           siteConfig.pages.sponsor
-                            ? "fluent-color:heart-24"
-                            : "fluent-color:share-android-24"}
+                            ? "material-symbols:favorite-outline-rounded"
+                            : "material-symbols:share-outline"}
                           class="text-2xl"
                         />
                       </div>
@@ -456,8 +456,8 @@ const relatedPosts = await getRelatedPosts(entry, 5);
                         <Icon is:inline
                           name={sponsorConfig.showButtonInPost &&
                           siteConfig.pages.sponsor
-                            ? "fluent-color:heart-24"
-                            : "fluent-color:share-android-24"}
+                            ? "material-symbols:favorite-outline-rounded"
+                            : "material-symbols:share-outline"}
                           class="text-2xl"
                         />
                       </div>
@@ -549,7 +549,7 @@ const relatedPosts = await getRelatedPosts(entry, 5);
           <div class="flex items-center gap-2">
             <div class="transition h-9 w-9 rounded-lg overflow-hidden relative flex items-center justify-center mr-0">
               <Icon is:inline
-                name="fluent-color:history-24"
+                name="material-symbols:history-rounded"
                 class="text-4xl text-(--primary) transition-transform group-hover:translate-x-0.5 bg-(--enter-btn-bg) p-2 rounded-md"
               />
             </div>

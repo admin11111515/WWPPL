@@ -438,7 +438,7 @@ const description = "查看笔记全文";
 		if (!gistId) {
 			renderState(
 				host,
-				"fluent-color:warning-24",
+				"material-symbols:warning-outline-rounded",
 				`没有找到名为「${notebook}」的笔记本`,
 				`<a class="notebook-back" href="${ENTRY_LIST_PAGE}">去笔记列表</a>`,
 			);
@@ -457,7 +457,7 @@ const description = "查看笔记全文";
 			if (!entry) {
 				renderState(
 					host,
-				"fluent-color:search-visual-24",
+				"material-symbols:search-rounded",
 				"这篇笔记不存在，可能已经被删除",
 					`<a class="notebook-back" href="${ENTRY_LIST_PAGE}">去笔记列表</a>`,
 				);
@@ -470,7 +470,7 @@ const description = "查看笔记全文";
 			const reason = error instanceof Error ? error.message : "未知原因";
 			renderState(
 				host,
-				"fluent-color:warning-24",
+				"material-symbols:warning-outline-rounded",
 				`笔记读取失败：${reason}`,
 				`<a class="notebook-back" href="${ENTRY_LIST_PAGE}">去笔记列表</a>`,
 			);

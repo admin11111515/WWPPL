@@ -27,6 +27,13 @@ const isActive = (href) => href === here;
 ---
 
 <aside class="admin-side" id="admin-side" aria-label="后台导航">
+  <a class="admin-side-brand" href="/admin/" aria-current={here === "/admin/" ? "page" : undefined}>
+    <img src="/assets/avatar.png" alt="WWPPL" width="28" height="28" class="admin-side-avatar" />
+    <div class="admin-side-brand-text">
+      <span class="admin-side-brand-name">WWPPL</span>
+      <span class="admin-side-brand-sub">创作台</span>
+    </div>
+  </a>
   <nav class="admin-side-nav">
     {
       GROUPS.map((g) => {

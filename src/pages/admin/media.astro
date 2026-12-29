@@ -34,9 +34,9 @@ const target = {
 };
 
 const ICONS = {
-	lead: uiIcon("fluent-color:image-24"),
-	empty: uiIcon("fluent-color:document-folder-24"),
-	search: uiIcon("fluent-color:search-visual-24"),
+	lead: uiIcon("material-symbols:image-outline-rounded"),
+	empty: uiIcon("material-symbols:folder-open-outline-rounded"),
+	search: uiIcon("material-symbols:search-rounded"),
 	zoom: uiIcon("material-symbols:zoom-in"),
 	copy: uiIcon("material-symbols:content-copy"),
 	// 「复制站上地址」单独一个图标：原来和上面那个共用 content-copy，
@@ -278,7 +278,7 @@ const ICONS = {
       {/* Cloudflare R2 秒传图床卡片（有 R2/D1 绑定时自动显示） */}
       <div class="card hidden" id="r2-media-card" style="margin-bottom:1rem;">
         <div class="page-lead" style="margin-bottom:0.75rem;">
-          <span class="lead-icon" set:html={uiIcon("fluent-color:image-24")} />
+          <span class="lead-icon" set:html={uiIcon("material-symbols:image-outline-rounded")} />
           <span>
             <b>⚡ Cloudflare R2 秒传图床</b>（10 GB 免费、上传 0 秒生效）。上传后点「复制链接」或「复制 MD」即可贴进文章与朋友圈。
           </span>
@@ -295,7 +295,7 @@ const ICONS = {
 
       <div class="card">
         <div class="page-lead">
-          <span class="lead-icon" set:html={uiIcon("fluent-color:image-24")} />
+          <span class="lead-icon" set:html={uiIcon("material-symbols:image-outline-rounded")} />
           <span>
             仓库里 <code>public/images/</code> 下的所有图片都在这儿。可以<b>预览大图、改名、删除</b>，
             也可以直接<b>复制 Markdown</b> 贴进文章或说说。上传支持<b>点选、拖到页面任意位置、Ctrl+V 粘贴</b>三种。

@@ -502,7 +502,7 @@ function portal(node: HTMLElement) {
   on:click={generatePoster}
   aria-label="生成分享图"
 >
-  <Icon icon="fluent-color:share-android-24" size="md" />
+  <Icon icon="material-symbols:share-outline" size="md" />
   <span>{i18n(I18nKey.shareArticle)}</span>
 </button>
 
@@ -532,10 +532,10 @@ function portal(node: HTMLElement) {
           on:click={copyLink}
         >
           {#if copied}
-            <Icon icon="fluent-color:checkmark-circle-24" size="md" />
+            <Icon icon="material-symbols:check-circle-outline-rounded" size="md" />
             <span>{i18n(I18nKey.copied)}</span>
           {:else}
-            <Icon icon="fluent-color:link-24" size="md" />
+            <Icon icon="material-symbols:link-rounded" size="md" />
             <span>{i18n(I18nKey.copyLink)}</span>
           {/if}
         </button>

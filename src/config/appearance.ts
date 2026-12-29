@@ -23,15 +23,15 @@ import raw from "../data/appearance.json";
 
 /** 兜底值：与仓库里最后一次确认过的外观一致 */
 const FALLBACK = {
-	themeHue: 270,
+	themeHue: 220,
 	visitorCanChangeHue: true,
 	defaultMode: "system",
 	cardBorder: true,
-	cardFollowTheme: true,
-	wallpaperMode: "fullscreen",
-	wallpaperSwitchable: true,
-	wallpaperPlayer: true,
-	bannerText: true,
+	cardFollowTheme: false,
+	wallpaperMode: "none",
+	wallpaperSwitchable: false,
+	wallpaperPlayer: false,
+	bannerText: false,
 } as const;
 
 /** 页面开关的默认值。**与「前台能看到的板块」一一对应**（顺序同前台导航，

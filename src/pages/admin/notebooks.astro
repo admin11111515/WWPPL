@@ -143,7 +143,7 @@ const templatesForAdmin = (externalNotebooksConfig.templates || []).map(
       <!-- 连接状态 -->
       {/* 上次没有保存就离开时，把本地留存的草稿提示出来 */}
       <div class="restore-bar hidden" id="restore-bar">
-        <span class="restore-icon" set:html={uiIcon("fluent-color:history-24")} />
+        <span class="restore-icon" set:html={uiIcon("material-symbols:history-rounded")} />
         <span class="restore-text" id="restore-text"></span>
         <div class="restore-actions">
           <button class="btn btn-sm" onclick="restoreDraft()">恢复</button>
@@ -155,7 +155,7 @@ const templatesForAdmin = (externalNotebooksConfig.templates || []).map(
       <!-- 选择笔记本 -->
       <div class="card">
         <div class="list-header">
-          <div class="field-label" style="margin:0"><span class="icon" set:html={uiIcon("fluent-color:book-open-24")} /> 选择笔记本</div>
+          <div class="field-label" style="margin:0"><span class="icon" set:html={uiIcon("material-symbols:menu-book-outline-rounded")} /> 选择笔记本</div>
           {/* 2026-10-06 站长问「这个笔记本不能自己创建或编辑吗」——
               原来名字写死在 src/config 的 .ts 里，增删改一本都要改代码 + 提交 + 等构建。
               现在清单搬到了 src/data/notebooks.json，这里直接读写它（和「站点信息」同一套）。 */}
@@ -166,13 +166,13 @@ const templatesForAdmin = (externalNotebooksConfig.templates || []).map(
             const hasGist = externalNotebooksConfig.notebookGists?.[name];
             return (
               <button class="notebook-tab" data-notebook={name}>
-                <span class="admin-i" set:html={uiIcon(hasGist ? "fluent-color:checkmark-circle-24" : "fluent-color:warning-24")} />{name}
+                <span class="admin-i" set:html={uiIcon(hasGist ? "material-symbols:check-circle-outline-rounded" : "material-symbols:warning-outline-rounded")} />{name}
               </button>
             );
           })}
         </div>
         <div style="margin-top:0.5rem;font-size:0.75rem;color:var(--text-3);">
-          <span class="admin-i" set:html={uiIcon("fluent-color:warning-24")} /> = 未配置 Gist（首次保存自动创建，需手动填回配置） <span class="admin-i" set:html={uiIcon("fluent-color:checkmark-circle-24")} /> = 已配置
+          <span class="admin-i" set:html={uiIcon("material-symbols:warning-outline-rounded")} /> = 未配置 Gist（首次保存自动创建，需手动填回配置） <span class="admin-i" set:html={uiIcon("material-symbols:check-circle-outline-rounded")} /> = 已配置
         </div>
 
         <!-- 清单管理：默认收起。本地改完点「保存到仓库」一次提交（连续改两本只推一次）。
@@ -205,7 +205,7 @@ const templatesForAdmin = (externalNotebooksConfig.templates || []).map(
 
       <!-- 写笔记 -->
       <div class="card" id="editor-card">
-        <div class="field-label"><span class="icon" set:html={uiIcon("fluent-color:clipboard-text-edit-24")} /> 写笔记 → <strong id="target-notebook" style="margin-left:0.25rem;">未选择</strong></div>
+        <div class="field-label"><span class="icon" set:html={uiIcon("material-symbols:edit-note-rounded")} /> 写笔记 → <strong id="target-notebook" style="margin-left:0.25rem;">未选择</strong></div>
         <div class="field">
           <div class="field-label">快速模板</div>
           <div id="template-buttons" style="display:flex;gap:0.375rem;flex-wrap:wrap;"></div>
@@ -235,15 +235,15 @@ const templatesForAdmin = (externalNotebooksConfig.templates || []).map(
                   <button class="toolbar-btn" onclick="insertMd('**','**')" title="加粗">B</button>
                   <button class="toolbar-btn" onclick="insertMd('*','*')" title="斜体">I</button>
                   <button class="toolbar-btn" onclick="insertMd('`','`')" title="行内代码">&lt;&gt;</button>
-                  <button class="toolbar-btn" onclick="insertMd('\n```\n','\n```\n')" title="代码块" set:html={uiIcon("fluent-color:code-block-24")} />
-                  <button class="toolbar-btn" onclick="insertMd('[','](url)')" title="链接" set:html={uiIcon("fluent-color:link-24")} />
-                  <button class="toolbar-btn" onclick="insertMd('![','](url)')" title="插入图片链接" set:html={uiIcon("fluent-color:image-24")} />
+                  <button class="toolbar-btn" onclick="insertMd('\n```\n','\n```\n')" title="代码块" set:html={uiIcon("material-symbols:code-blocks-outline-rounded")} />
+                  <button class="toolbar-btn" onclick="insertMd('[','](url)')" title="链接" set:html={uiIcon("material-symbols:link-rounded")} />
+                  <button class="toolbar-btn" onclick="insertMd('![','](url)')" title="插入图片链接" set:html={uiIcon("material-symbols:image-outline-rounded")} />
                   {/* 2026-10-02：笔记以前插图只能手填链接 —— 接上仓库图片库（共用 admin-media.js） */}
                   <button class="toolbar-btn" onclick="uploadNoteImage()" title="上传图片" set:html={uiIcon("material-symbols:upload")} />
                   <button class="toolbar-btn" onclick="pickNoteImage()" title="从图片库选一张" set:html={uiIcon("material-symbols:add-photo-alternate")} />
                   <input type="file" id="note-img-file" accept="image/*" multiple hidden />
                   <button class="toolbar-btn" onclick="insertMd('> ','')" title="引用" set:html={uiIcon("material-symbols:format-quote")} />
-                  <button class="toolbar-btn" onclick="insertMd('- ','')" title="列表" set:html={uiIcon("fluent-color:text-bullet-list-square-24")} />
+                  <button class="toolbar-btn" onclick="insertMd('- ','')" title="列表" set:html={uiIcon("material-symbols:format-list-bulleted-rounded")} />
                 </div>
               </div>
               <textarea class="editor-textarea" id="content-input" placeholder="用 Markdown 写下你的笔记..."></textarea>
@@ -283,7 +283,7 @@ const templatesForAdmin = (externalNotebooksConfig.templates || []).map(
       <!-- 已有笔记 -->
       <div class="card">
         <div class="list-header">
-          <div class="field-label" style="margin:0"><span class="icon" set:html={uiIcon("fluent-color:document-text-24")} /> <span id="list-title">已有笔记</span></div>
+          <div class="field-label" style="margin:0"><span class="icon" set:html={uiIcon("material-symbols:article-outline-rounded")} /> <span id="list-title">已有笔记</span></div>
           <div class="list-tools">
             <input
               type="search"
@@ -324,10 +324,10 @@ const templatesForAdmin = (externalNotebooksConfig.templates || []).map(
       close: uiIcon("material-symbols:close"),
     })}
     data-icons={JSON.stringify({
-      warning: uiIcon("fluent-color:warning-24"),
-      check: uiIcon("fluent-color:checkmark-circle-24"),
-      note: uiIcon("fluent-color:document-text-24"),
-      search: uiIcon("fluent-color:search-visual-24"),
+      warning: uiIcon("material-symbols:warning-outline-rounded"),
+      check: uiIcon("material-symbols:check-circle-outline-rounded"),
+      note: uiIcon("material-symbols:article-outline-rounded"),
+      search: uiIcon("material-symbols:search-rounded"),
     })}>
     var _script = document.currentScript;
     var NOTEBOOK_GISTS = JSON.parse(_script.getAttribute("data-gists") || "{}");

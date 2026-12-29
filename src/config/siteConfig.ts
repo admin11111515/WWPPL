@@ -165,7 +165,7 @@ export const siteConfig: SiteConfig = {
 	// 把 image 换成 "/assets/xxx.jpg"。
 	momentsCover: {
 		enable: true,
-		image: "https://t.alcy.cc/pc",
+		image: "/images/about-hero.webp",
 	},
 
 	// 分类导航栏开关，在首页和归档页顶部显示分类快捷导航

@@ -69,6 +69,15 @@
 		});
 		document.addEventListener("keydown", function (e) {
 			if (e.key === "Escape") closeSettingsDrawer();
+			if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && String(e.key || "").toLowerCase() === "s") {
+				e.preventDefault();
+				if (d1Enabled) {
+					savePostToD1();
+				} else {
+					var pubBtn = $("publish-btn");
+					if (pubBtn && !pubBtn.disabled) pubBtn.click();
+				}
+			}
 		});
 		updateMetaPills();
 	}

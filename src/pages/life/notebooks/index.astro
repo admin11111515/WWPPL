@@ -30,7 +30,7 @@ const tabs = [
 	{
 		value: "all",
 		label: "全部",
-		icon: "fluent-color:text-bullet-list-square-24",
+		icon: "material-symbols:format-list-bulleted-rounded",
 	},
 	...notebooks.map((name) => ({ value: name, label: name })),
 ];
@@ -66,7 +66,7 @@ const tabs = [
             </div>
           ) : (
             <div class="col-span-full flex flex-col items-center justify-center gap-3 py-16 text-(--content-meta)">
-              <Icon is:inline name="fluent-color:book-24" class="text-5xl opacity-40" />
+              <Icon is:inline name="material-symbols:book-2-outline-rounded" class="text-5xl opacity-40" />
               <span>还没有配置任何笔记本</span>
             </div>
           )
@@ -75,7 +75,7 @@ const tabs = [
 
       {/* 筛不出结果时的提示，由页面脚本控制显隐 */}
       <div id="notebook-no-results" class="hidden flex-col items-center justify-center gap-3 py-16 text-(--content-meta)">
-        <Icon is:inline name="fluent-color:search-visual-24" class="text-5xl opacity-40" />
+        <Icon is:inline name="material-symbols:search-rounded" class="text-5xl opacity-40" />
         <span>这个笔记本下还没有笔记</span>
       </div>
 
@@ -321,7 +321,7 @@ const tabs = [
 		cache = all;
 
 		if (all.length === 0) {
-			showMessage(host, "fluent-color:mail-24", "笔记本里还没有内容");
+			showMessage(host, "material-symbols:mail-outline-rounded", "笔记本里还没有内容");
 			return;
 		}
 		host.innerHTML = all.map(renderCard).join("");
@@ -364,7 +364,7 @@ const tabs = [
 		}
 
 		loadAll(host, gists).catch(() => {
-			showMessage(host, "fluent-color:warning-24", "笔记读取失败，请检查网络后刷新重试");
+			showMessage(host, "material-symbols:warning-outline-rounded", "笔记读取失败，请检查网络后刷新重试");
 		});
 	}
 

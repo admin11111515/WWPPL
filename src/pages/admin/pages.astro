@@ -231,7 +231,7 @@ const pages = [
         <aside class="card page-list-card">
           <div class="list-header">
             <div class="field-label" style="margin:0">
-              <span class="icon" set:html={uiIcon("fluent-color:document-text-24")} /> 站点页面
+              <span class="icon" set:html={uiIcon("material-symbols:article-outline-rounded")} /> 站点页面
             </div>
             <span class="count">{pages.length} 个</span>
           </div>
@@ -255,7 +255,7 @@ const pages = [
         <main>
           <div class="card">
             <div class="page-lead">
-              <span class="lead-icon" set:html={uiIcon("fluent-color:contact-card-24")} />
+              <span class="lead-icon" set:html={uiIcon("material-symbols:badge-outline-rounded")} />
               <span>
                 改的是仓库里的页面正文，不用动代码。点「保存并生效」会提交到仓库，
                 Cloudflare 随后自动重新构建，大约一两分钟全站生效 —— 刷新页面就能看到。
@@ -264,7 +264,7 @@ const pages = [
 
             {/* 当前页的注意事项，切换页面时由脚本改写内容 */}
             <div class="page-lead" id="page-note">
-              <span class="lead-icon" set:html={uiIcon("fluent-color:warning-24")} />
+              <span class="lead-icon" set:html={uiIcon("material-symbols:warning-outline-rounded")} />
               <span id="page-note-text"></span>
             </div>
 

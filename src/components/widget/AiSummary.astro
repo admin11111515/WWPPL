@@ -11,7 +11,7 @@ const { description, descriptionSource = "ai" } = Astro.props;
 const isManual = descriptionSource === "manual";
 const sourceLabel = isManual ? "人工编写" : "AI 摘要";
 const iconName = isManual
-	? "fluent-color:person-24"
+	? "material-symbols:person-outline-rounded"
 	: "material-symbols:psychology";
 ---
 

@@ -34,15 +34,15 @@ const UI_OUTPUT_FILE = join(SRC_DIR, "constants", "ui-icons.ts");
  */
 const EXPLICIT_ICONS = [
 	// 后台入口 / 内容种类
-	"fluent-color:clipboard-text-edit-24", // 写文章、写作
-	"fluent-color:book-open-24", // 笔记本、书籍
-	"fluent-color:chat-24", // 说说
-	"fluent-color:image-24", // 图库、图片集
-	"fluent-color:document-folder-24", // 传图片（上传到仓库的图片库，2026-10-01 加）
-	"fluent-color:contact-card-24", // 站点信息（名片 = 资料）
-	"fluent-color:document-edit-24", // 页面内容（改页面正文）
-	"fluent-color:apps-list-detail-24", // 导航菜单（一条清单带详情，2026-10-02 加）
-	"fluent-color:paint-brush-24", // 站点外观（配色、壁纸，2026-10-02 加）
+	"material-symbols:edit-note-rounded", // 写文章、写作
+	"material-symbols:menu-book-outline-rounded", // 笔记本、书籍
+	"material-symbols:chat-bubble-outline-rounded", // 说说
+	"material-symbols:image-outline-rounded", // 图库、图片集
+	"material-symbols:folder-open-outline-rounded", // 传图片（上传到仓库的图片库，2026-10-01 加）
+	"material-symbols:badge-outline-rounded", // 站点信息（名片 = 资料）
+	"material-symbols:edit-document-outline-rounded", // 页面内容（改页面正文）
+	"material-symbols:list-alt-outline-rounded", // 导航菜单（一条清单带详情，2026-10-02 加）
+	"material-symbols:palette-outline", // 站点外观（配色、壁纸，2026-10-02 加）
 	// 导航菜单每行的操作（2026-10-06 加）：
 	// 这三个原来是用 Unicode 字符 ↗ ↖ ⠿ 顶的，字形随字体变、粗细不统一，
 	// 跟页面里其它 SVG 图标不是一套 —— 换成图标集里的真图标。
@@ -57,36 +57,36 @@ const EXPLICIT_ICONS = [
 	"material-symbols:chevron-left", // 往左
 	"material-symbols:group", // 友链（前台导航也用这个）
 	// 字段标签
-	"fluent-color:document-text-24", // 内容
-	"fluent-color:image-24", // 图片（带外框，用于字段标签）
-	"fluent-color:bookmark-24", // 标签
-	"fluent-color:location-ripple-24", // 位置
-	"fluent-color:location-ripple-24", // 获取当前位置
-	"fluent-color:clock-24", // 发布时间
-	"fluent-color:pin-24", // 置顶
-	"fluent-color:document-text-24", // 已发布 / 已有条目
-	"fluent-color:history-24", // 草稿恢复
+	"material-symbols:article-outline-rounded", // 内容
+	"material-symbols:image-outline-rounded", // 图片（带外框，用于字段标签）
+	"material-symbols:bookmark-outline-rounded", // 标签
+	"material-symbols:location-on-outline-rounded", // 位置
+	"material-symbols:location-on-outline-rounded", // 获取当前位置
+	"material-symbols:schedule-outline-rounded", // 发布时间
+	"material-symbols:keep-outline-rounded", // 置顶
+	"material-symbols:article-outline-rounded", // 已发布 / 已有条目
+	"material-symbols:history-rounded", // 草稿恢复
 	// 编辑器工具栏
-	"fluent-color:link-24", // 链接
-	"fluent-color:image-24", // 插入图片
+	"material-symbols:link-rounded", // 链接
+	"material-symbols:image-outline-rounded", // 插入图片
 	"material-symbols:format-quote", // 引用
-	"fluent-color:text-bullet-list-square-24", // 无序列表
-	"fluent-color:clipboard-task-24", // 待办列表
-	"fluent-color:table-24", // 表格
-	"fluent-color:code-block-24", // 代码块
+	"material-symbols:format-list-bulleted-rounded", // 无序列表
+	"material-symbols:checklist-rounded", // 待办列表
+	"material-symbols:table-chart-outline", // 表格
+	"material-symbols:code-blocks-outline-rounded", // 代码块
 	"material-symbols:playlist-add", // 批量添加
 	// 状态
-	"fluent-color:checkmark-circle-24", // 已配置
-	"fluent-color:warning-24", // 待配置 / 读取失败
+	"material-symbols:check-circle-outline-rounded", // 已配置
+	"material-symbols:warning-outline-rounded", // 待配置 / 读取失败
 	"material-symbols:progress-activity", // 进行中
-	"fluent-color:mail-24", // 空列表
-	"fluent-color:document-text-24", // 空笔记 / 空文章
-	"fluent-color:search-visual-24", // 找不到
-	"fluent-color:options-24", // 无匹配结果
+	"material-symbols:mail-outline-rounded", // 空列表
+	"material-symbols:article-outline-rounded", // 空笔记 / 空文章
+	"material-symbols:search-rounded", // 找不到
+	"material-symbols:tune-rounded", // 无匹配结果
 	// 笔记模板
-	"fluent-color:calendar-24", // 每日总结
-	"fluent-color:lightbulb-24", // 灵感
-	"fluent-color:book-open-24", // 读书笔记
+	"material-symbols:calendar-today-outline-rounded", // 每日总结
+	"material-symbols:lightbulb-outline-rounded", // 灵感
+	"material-symbols:menu-book-outline-rounded", // 读书笔记
 	"material-symbols:explore", // 没指定笔记时的提示
 	// 后台首页
 	"material-symbols:waving-hand", // 欢迎回来
@@ -124,7 +124,7 @@ const EXPLICIT_ICONS = [
 	"material-symbols:open-in-new", // 侧栏「看前台」（新标签打开）
 	"material-symbols:logout", // 侧栏「退出登录」
 	// ⚠️ 2026-10-11 补：侧栏媒体组「换头像」用的是 adminNav.ts 里的短名 `account-circle`
-	//    （和首页分组那行用的 fluent-color:person-24 不是一个名字）。
+	//    （和首页分组那行用的 material-symbols:person-outline-rounded 不是一个名字）。
 	//    短名不在清单里 → `uiIcon()` 静默返回空串 → **那颗图标是空的**。
 	//    靠 `_gen/_后台页与导航对照.py` 的「导航图标在白名单里吗」查出来的。
 	"material-symbols:account-circle", // 侧栏「换头像」
@@ -136,10 +136,10 @@ const EXPLICIT_ICONS = [
 	"material-symbols:campaign",
 	// 2026-10-13：后台「技能」页（/admin/skills/）的侧栏图标，与前台导航里「技能」用的同一个
 	"material-symbols:psychology",
-	"fluent-color:pin-24",
+	"material-symbols:keep-outline-rounded",
 	"material-symbols:inventory-2", // 首页分组标题「内容」
 	"material-symbols:tune", // 首页分组标题「站点」
-	"fluent-color:person-24", // 首页分组里「换头像」那一行
+	"material-symbols:person-outline-rounded", // 首页分组里「换头像」那一行
 	"material-symbols:chevron-right", // 列表行尾的箭头
 	// 2026-10-15：窄屏抽屉的开关（☰）。后台 ≤900px 的侧栏从顶部横条改成抽屉，
 	// 页头要有颗按钮开合它 —— menu 这个标准汉堡名当时不在清单里，补上。
@@ -335,7 +335,7 @@ ${iconEntries}
 
 /**
  * 根据 iconify 格式的图标名获取内联 SVG HTML
- * @param iconName 图标名称，如 "fluent-color:search-visual-24"
+ * @param iconName 图标名称，如 "material-symbols:search-rounded"
  * @returns SVG HTML 字符串
  */
 export function getIconSvg(iconName: string): string {
@@ -386,7 +386,7 @@ ${iconEntries}
 
 /**
  * 按 iconify 图标名取内联 SVG
- * @param iconName 如 "fluent-color:clipboard-text-edit-24"
+ * @param iconName 如 "material-symbols:edit-note-rounded"
  * @returns SVG HTML 字符串；名字不存在时返回空串
  */
 export function uiIcon(iconName: string): string {

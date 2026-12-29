@@ -41,10 +41,10 @@ const COLLAPSED_HEIGHT = "9rem";
 
 		<!-- 错误状态 -->
 		<div class="weather-error weather-hidden" data-weather-error>
-			<Icon is:inline name="fluent-color:error-circle-24" class="error-icon" />
+			<Icon is:inline name="material-symbols:error-outline-rounded" class="error-icon" />
 			<span class="error-text" data-error-message>加载失败</span>
 			<button class="retry-btn" data-retry-btn>
-				<Icon is:inline name="fluent-color:arrow-sync-24" />
+				<Icon is:inline name="material-symbols:sync-rounded" />
 				重试
 			</button>
 		</div>
@@ -54,7 +54,7 @@ const COLLAPSED_HEIGHT = "9rem";
 			<!-- 头部：城市和天气图标 -->
 			<div class="weather-header">
 				<div class="location-info">
-					<Icon is:inline name="fluent-color:location-ripple-24" class="location-icon" />
+					<Icon is:inline name="material-symbols:location-on-outline-rounded" class="location-icon" />
 					<span class="city-name text-neutral-900 dark:text-neutral-100" data-city></span>
 					<span class="district text-neutral-600 dark:text-neutral-100" data-district></span>
 				</div>
@@ -96,7 +96,7 @@ const COLLAPSED_HEIGHT = "9rem";
 				</div>
 				<!-- 第二行：体温度和湿度 -->
 				<div class="extended-item">
-					<Icon name="fluent-color:gauge-24" class="extended-icon icon-feels-like" />
+					<Icon name="material-symbols:speed-outline-rounded" class="extended-icon icon-feels-like" />
 					<div class="extended-content">
 						<span class="extended-label dark:text-neutral-100">体感温度</span>
 						<span class="extended-value dark:text-neutral-100" data-feels-like>--°C</span>
@@ -130,7 +130,7 @@ const COLLAPSED_HEIGHT = "9rem";
 				</div>
 				<!-- 第四行：云量和紫外线 -->
 				<div class="extended-item">
-					<Icon name="fluent-color:cloud-24" class="extended-icon icon-cloud" />
+					<Icon name="material-symbols:cloud-outline" class="extended-icon icon-cloud" />
 					<div class="extended-content">
 						<span class="extended-label dark:text-neutral-100">云量</span>
 						<span class="extended-value dark:text-neutral-100" data-cloud>--%</span>
@@ -175,7 +175,7 @@ const COLLAPSED_HEIGHT = "9rem";
 				</div>
 				<!-- 污染物详情 -->
 				<div class="extended-item pollutants-item full-width" data-pollutants-section>
-					<Icon name="fluent-color:molecule-24" class="extended-icon icon-pollutants" />
+					<Icon name="material-symbols:hub-outline" class="extended-icon icon-pollutants" />
 					<div class="extended-content pollutants-content">
 						<span class="extended-label text-neutral-900 dark:text-neutral-100">污染物浓度</span>
 						<div class="pollutants-grid">
@@ -192,7 +192,7 @@ const COLLAPSED_HEIGHT = "9rem";
 
 			<!-- 更新时间 -->
 			<div class="update-time">
-				<Icon is:inline name="fluent-color:clock-24" class="time-icon dark:text-neutral-100" />
+				<Icon is:inline name="material-symbols:schedule-outline-rounded" class="time-icon dark:text-neutral-100" />
 				<span data-report-time class="time-text dark:text-neutral-100"></span>
 			</div>
 		</div>
@@ -933,7 +933,7 @@ const COLLAPSED_HEIGHT = "9rem";
 			"204": "material-symbols:ac-unit",
 			"205": "material-symbols:rainy",
 			"206": "material-symbols:thunderstorm",
-			"207": "fluent-color:weather-snowflake-24",
+			"207": "material-symbols:ac-unit-rounded",
 			"208": "material-symbols:rainy",
 			"209": "material-symbols:rainy",
 			"210": "material-symbols:thunderstorm"

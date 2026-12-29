@@ -2774,3 +2774,186 @@ html.cmdk-open body {
 		padding: 6vh var(--sp-3) var(--sp-3);
 	}
 }
+
+
+/* ============================================================
+   创作台视觉与交互打磨（Studio Polish）
+   ============================================================ */
+.admin-side-brand {
+	display: flex;
+	align-items: center;
+	gap: 0.625rem;
+	padding: 0.5rem 0.625rem 0.75rem;
+	margin-bottom: 0.375rem;
+	border-bottom: 1px solid var(--line-soft);
+	text-decoration: none;
+	color: var(--text);
+	transition: opacity 0.15s ease;
+}
+.admin-side-brand:hover { opacity: 0.85; }
+.admin-side-avatar {
+	width: 28px;
+	height: 28px;
+	border-radius: 0.5rem;
+	object-fit: cover;
+	flex: none;
+}
+.admin-side-brand-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	line-height: 1.2;
+}
+.admin-side-brand-name {
+	font-size: 0.875rem;
+	font-weight: 700;
+	color: var(--text);
+}
+.admin-side-brand-sub {
+	font-size: 0.6875rem;
+	color: var(--text-3);
+}
+
+/* 后台首页：快捷三卡 */
+.ov-cards {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 0.75rem;
+	margin-bottom: 0.25rem;
+}
+@media (max-width: 640px) {
+	.ov-cards { grid-template-columns: 1fr; }
+}
+.ov-card {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	padding: 0.9rem 1rem;
+	border-radius: var(--r-lg);
+	border: 1px solid var(--line-soft);
+	background: var(--card-bg);
+	text-decoration: none;
+	color: var(--text);
+	transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+}
+.ov-card:hover {
+	border-color: color-mix(in oklab, var(--accent-fill) 45%, var(--line-soft));
+	transform: translateY(-1px);
+	box-shadow: var(--ele-2);
+}
+.ov-card-primary {
+	background: color-mix(in oklab, var(--accent-fill) 9%, var(--card-bg));
+	border-color: color-mix(in oklab, var(--accent-fill) 28%, var(--line-soft));
+}
+.ov-card-icon {
+	width: 2.25rem;
+	height: 2.25rem;
+	border-radius: var(--r-md);
+	background: var(--primary-soft);
+	color: var(--accent-ink);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	font-size: 1.2rem;
+	flex: none;
+}
+.ov-card-body { min-width: 0; }
+.ov-card-title {
+	font-size: 0.9rem;
+	font-weight: 700;
+	color: var(--text);
+	line-height: 1.3;
+}
+.ov-card-desc {
+	font-size: 0.75rem;
+	color: var(--text-3);
+	margin-top: 0.125rem;
+}
+
+/* 后台首页：随手记一句 */
+.ov-quick-moment {
+	padding: 1rem 1.125rem !important;
+	display: flex;
+	flex-direction: column;
+	gap: 0.625rem;
+	margin-bottom: 0.25rem;
+}
+.ov-quick-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.5rem;
+}
+.ov-quick-hint {
+	font-size: 0.75rem;
+	color: var(--text-3);
+}
+.ov-quick-moment textarea {
+	width: 100%;
+	min-height: 3.75rem;
+	padding: 0.625rem 0.75rem;
+	border-radius: var(--r-md);
+	border: 1px solid var(--line-soft);
+	background: var(--page-bg);
+	color: var(--text);
+	font-size: 0.875rem;
+	line-height: 1.55;
+	resize: vertical;
+	transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.ov-quick-moment textarea:focus {
+	outline: none;
+	border-color: var(--accent-fill);
+	box-shadow: 0 0 0 3px var(--primary-ring);
+}
+.ov-quick-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+}
+.ov-stats {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	font-size: 0.75rem;
+	color: var(--text-3);
+}
+.ov-stats b {
+	color: var(--text);
+	font-weight: 600;
+}
+
+/* 后台首页：文章行增强 */
+.ov-item-main {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	flex: 1;
+	min-width: 0;
+	text-decoration: none;
+	color: inherit;
+}
+.ov-badge {
+	flex: none;
+	font-size: 0.6875rem;
+	font-weight: 600;
+	padding: 0.1rem 0.4rem;
+	border-radius: var(--r-sm);
+	background: var(--success-soft);
+	color: var(--success);
+}
+.ov-item-view {
+	flex: none;
+	font-size: 0.75rem;
+	color: var(--text-3);
+	text-decoration: none;
+	padding: 0.2rem 0.45rem;
+	border-radius: var(--r-sm);
+	transition: background-color 0.15s ease, color 0.15s ease;
+}
+.ov-item-view:hover {
+	background: var(--hover);
+	color: var(--accent-ink);
+}
