@@ -54,6 +54,15 @@
 			"database_name": "wwppl-db",
 			"database_id": "441bcf02-5f7b-4a82-9a6b-eda7c5fdc99b"
 		}
+	],
+
+	// Cloudflare R2 图床存储桶（免费层：10 GB 存储 + 0 流量费）
+	// 通过 Worker 的 /api/d1/images 与 /api/d1/img/<id> 直传直出，免公网暴露桶设置。
+	"r2_buckets": [
+		{
+			"binding": "MEDIA",
+			"bucket_name": "wwppl-media"
+		}
 	]
 
 	// ------------------------------------------------------------

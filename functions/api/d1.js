@@ -126,12 +126,12 @@ export async function handleD1Api(request, env) {
 
 	// 1. 状态探针
 	if (subpath === "status" && method === "GET") {
-		if (!hasDb) return json({ enabled: false });
+		if (!hasDb) return json({ enabled: false, r2: Boolean(env?.MEDIA) });
 		try {
 			await ensureSchema(env.DB);
-			return json({ enabled: true });
+			return json({ enabled: true, r2: Boolean(env?.MEDIA) });
 		} catch (e) {
-			return json({ enabled: false, error: e?.message || String(e) });
+			return json({ enabled: false, r2: Boolean(env?.MEDIA), error: e?.message || String(e) });
 		}
 	}
 
@@ -343,15 +343,31 @@ export async function handleD1Api(request, env) {
 		return json({ error: "method not allowed" }, 405);
 	}
 
-	// 4. D1 秒传图床：
-	//    GET  /api/d1/img/:id   → 公开读取图片二进制（长缓存 1 年，上传即刻可见，免等重建）
-	//    GET  /api/d1/images    → 后台列出已上传的 D1 图片
-	//    POST /api/d1/images    → 后台上传图片（base64，自动按内容哈希去重，单张上限 1.2 MB）
+	// 4. R2（优先）+ D1（兼容旧图）秒传图床：
+	//    GET  /api/d1/img/:id   → 公开读取图片二进制（R2 直出，长缓存 1 年，免等重建）
+	//    GET  /api/d1/images    → 后台列出已上传图片
+	//    POST /api/d1/images    → 后台上传图片（R2 单张上限 10 MB，按内容哈希去重）
 	//    DELETE /api/d1/images/:id → 后台删除图片
 	if (subpath.startsWith("img/") && method === "GET") {
 		const rawId = decodeURIComponent(subpath.slice("img/".length));
 		const id = rawId.replace(/\.[a-z0-9]+$/i, "");
 		if (!id) return new Response("Not Found", { status: 404 });
+
+		// 优先从 Cloudflare R2 读取（10 GB 免费 + 0 流量费）
+		if (env?.MEDIA) {
+			const r2Obj = (await env.MEDIA.get(rawId)) || (await env.MEDIA.get(id));
+			if (r2Obj) {
+				const headers = new Headers();
+				r2Obj.writeHttpMetadata(headers);
+				if (!headers.has("Content-Type")) headers.set("Content-Type", "image/webp");
+				headers.set("Cache-Control", "public, max-age=31536000, immutable");
+				headers.set("X-Content-Type-Options", "nosniff");
+				if (r2Obj.httpEtag) headers.set("ETag", r2Obj.httpEtag);
+				return new Response(r2Obj.body, { status: 200, headers });
+			}
+		}
+
+		// 兼容已存在 D1 里的旧图片
 		const row = await env.DB.prepare(
 			"SELECT mime, data FROM images WHERE id = ? LIMIT 1",
 		)
@@ -395,7 +411,7 @@ export async function handleD1Api(request, env) {
 					url: `/api/d1/img/${r.id}.${ext}`,
 				};
 			});
-			return json({ enabled: true, images: list });
+			return json({ enabled: true, r2: Boolean(env?.MEDIA), images: list });
 		}
 
 		if (method === "POST") {
@@ -412,9 +428,14 @@ export async function handleD1Api(request, env) {
 			if (!/^image\/(webp|png|jpeg|jpg|gif|avif)$/i.test(mime)) {
 				return json({ error: "不支持的图片格式" }, 400);
 			}
+			const hasR2 = Boolean(env?.MEDIA);
 			const approxBytes = Math.floor((base64.length * 3) / 4);
-			if (approxBytes > 1200 * 1024) {
-				return json({ error: "单张图片压缩后不能超过 1.2 MB" }, 413);
+			const maxBytes = hasR2 ? 10 * 1024 * 1024 : 1200 * 1024;
+			if (approxBytes > maxBytes) {
+				return json(
+					{ error: hasR2 ? "单张图片不能超过 10 MB" : "单张图片压缩后不能超过 1.2 MB" },
+					413,
+				);
 			}
 
 			// 按内容 SHA-256 前 16 位做 ID，同图自动去重
@@ -427,26 +448,54 @@ export async function handleD1Api(request, env) {
 				.map((b) => b.toString(16).padStart(2, "0"))
 				.join("");
 			const ext = mime.split("/")[1].replace("jpeg", "jpg");
+			const key = `${id}.${ext}`;
 			const created = new Date().toISOString();
 
-			await env.DB.prepare(
-				`INSERT OR IGNORE INTO images (id, name, mime, size, data, created)
-				 VALUES (?, ?, ?, ?, ?, ?)`,
-			)
-				.bind(id, name, mime, approxBytes, base64, created)
-				.run();
+			if (hasR2) {
+				const binStr = atob(base64);
+				const bytes = new Uint8Array(binStr.length);
+				for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+				await env.MEDIA.put(key, bytes, {
+					httpMetadata: {
+						contentType: mime,
+						cacheControl: "public, max-age=31536000, immutable",
+					},
+				});
+				// D1 只存轻量元数据（data 留空），既不占 D1 空间又方便后台列图
+				await env.DB.prepare(
+					`INSERT OR IGNORE INTO images (id, name, mime, size, data, created)
+					 VALUES (?, ?, ?, ?, '', ?)`,
+				)
+					.bind(id, name, mime, bytes.length, created)
+					.run();
+			} else {
+				await env.DB.prepare(
+					`INSERT OR IGNORE INTO images (id, name, mime, size, data, created)
+					 VALUES (?, ?, ?, ?, ?, ?)`,
+				)
+					.bind(id, name, mime, approxBytes, base64, created)
+					.run();
+			}
 
 			return json({
 				ok: true,
 				id,
 				name,
 				size: approxBytes,
-				url: `/api/d1/img/${id}.${ext}`,
+				storage: hasR2 ? "r2" : "d1",
+				url: `/api/d1/img/${key}`,
 			});
 		}
 
 		if (method === "DELETE") {
 			if (!idParam) return json({ error: "缺少图片 ID" }, 400);
+			if (env?.MEDIA) {
+				const row = await env.DB.prepare("SELECT mime FROM images WHERE id = ? LIMIT 1")
+					.bind(idParam)
+					.first();
+				const ext = (row?.mime || "image/webp").split("/")[1]?.replace("jpeg", "jpg") || "webp";
+				await env.MEDIA.delete(`${idParam}.${ext}`).catch(() => {});
+			}
 			await env.DB.prepare("DELETE FROM images WHERE id = ?").bind(idParam).run();
 			return json({ ok: true, id: idParam });
 		}
