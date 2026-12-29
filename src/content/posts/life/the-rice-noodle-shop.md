@@ -4,7 +4,7 @@ published: 2026-07-20
 tags: ["生活", "汕头", "早餐"]
 category: "生活"
 description: "卷闸门拉开，水汽一扑，这大概是早八前唯一让人不讨厌的五分钟。"
-image: "/images/covers/life-the-rice-noodle-shop.jpg"
+image: "/images/covers/life-the-rice-noodle-shop.webp"
 ---
 
 如果把我在汕头吃过的早餐按出勤率排个榜，楼下那家没挂招牌的肠粉店，稳居第一，且遥遥领先。

@@ -4,7 +4,7 @@ published: 2026-08-18
 tags: ["生活", "看海", "随笔"]
 category: "生活"
 description: "带着一肚子没解开的题去看海，最后只收获了满鞋沙子和一瓶喝了一半的冰红茶。"
-image: "/images/covers/life-weekend-at-the-sea.jpg"
+image: "/images/covers/life-weekend-at-the-sea.webp"
 ---
 
 人一烦躁，就很容易产生一种错觉：只要换个地方吹吹风，最好是海风，脑子里那团乱麻就会自己解开。

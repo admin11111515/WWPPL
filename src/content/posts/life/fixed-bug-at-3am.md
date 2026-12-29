@@ -4,7 +4,7 @@ published: 2026-09-05
 tags: ["生活", "熬夜", "写代码"]
 category: "生活"
 description: "白天画图纸，晚上修样式，直到终端亮起一行绿字，才发现窗外连野猫都睡了。"
-image: "/images/covers/life-fixed-bug-at-3am.jpg"
+image: "/images/covers/life-fixed-bug-at-3am.webp"
 ---
 
 每次晚上十一点打开编辑器说“我就顺手调个小样式，十二点前肯定睡”，基本都是当代年轻人最不具法律效力的口头承诺。

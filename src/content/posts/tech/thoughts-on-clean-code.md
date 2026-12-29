@@ -4,7 +4,7 @@ published: 2026-09-15
 tags: ["代码质量", "重构", "工程实践"]
 category: "技术"
 description: "少一点炫技的“聪明写法”，多一点让半年后的自己能直接看懂的善意。"
-image: "/images/covers/tech-thoughts-on-clean-code.jpg"
+image: "/images/covers/tech-thoughts-on-clean-code.webp"
 ---
 
 网上聊“代码整洁”的文章一抓一大把，各种设计模式、单一职责、函数式范式讲得头头是道。刚学编程那会儿我也迷信过一阵，恨不得把一个三十行的表单校验拆成五个抽象类，写完觉得自己浑身散发着架构师的光芒。

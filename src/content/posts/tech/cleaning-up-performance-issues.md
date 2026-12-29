@@ -4,7 +4,7 @@ published: 2026-10-12
 tags: ["Cloudflare", "性能优化", "Astro"]
 category: "技术"
 description: "不需要服务器、不花一分钱，顺手把首页加载从 13 秒压到 4 秒，写文章也终于不用等重建了。"
-image: "/images/covers/tech-cleaning-up-performance-issues.jpg"
+image: "/images/covers/tech-cleaning-up-performance-issues.webp"
 ---
 
 折腾个人博客最容易陷入一个怪圈：最初只是想找个地方安静写字，结果不知不觉装了十几个小挂件、套了三四个第三方接口，最后自己写篇文章要先等三分钟构建，打开首页还要转十几秒的圈。

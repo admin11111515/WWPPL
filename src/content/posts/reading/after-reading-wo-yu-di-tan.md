@@ -4,7 +4,7 @@ published: 2026-08-29
 tags: ["读书", "散文", "史铁生"]
 category: "读书"
 description: "有些书十几岁读觉得太沉，二十岁出头再翻开，反而读出了一种很温和的松弛。"
-image: "/images/covers/reading-after-reading-wo-yu-di-tan.jpg"
+image: "/images/covers/reading-after-reading-wo-yu-di-tan.webp"
 ---
 
 中学课本里早就遇见过《我与地坛》，但那时候读文章是带着“找中心思想、画排比句”的任务去的，只记住了一个坐轮椅的作家、一座荒芜的古园，以及一套很适合写进作文的苦难语录。

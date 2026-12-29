@@ -4,7 +4,7 @@ published: 2026-09-22
 tags: ["音乐", "日常", "写代码"]
 category: "音乐"
 description: "一条经过多次惨痛教训总结出来的铁律：歌词一进脑子，变量名就会跟着唱跑偏。"
-image: "/images/covers/music-what-to-listen-while-coding-at-night.jpg"
+image: "/images/covers/music-what-to-listen-while-coding-at-night.webp"
 ---
 
 戴耳机写代码这件事，听起来很酷，但选歌其实是一门非常严肃的玄学。
