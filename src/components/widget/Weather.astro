@@ -847,9 +847,47 @@ const COLLAPSED_HEIGHT = "9rem";
 			throw lastErr || new Error("定位失败");
 		}
 
-		/** 主：uapis.cn */
+		/** 浏览器本地直连国内 IP 定位（JSONP，走国内直连不经过代理） */
+		function detectLocalCityViaJsonp(ms) {
+			return new Promise((resolve) => {
+				const cbName = "__wwpplIpCb_" + Math.random().toString(36).slice(2, 8);
+				let done = false;
+				const script = document.createElement("script");
+				const finish = (val) => {
+					if (done) return;
+					done = true;
+					clearTimeout(timer);
+					try { delete window[cbName]; } catch { window[cbName] = undefined; }
+					if (script.parentNode) script.parentNode.removeChild(script);
+					resolve(val);
+				};
+				const timer = setTimeout(() => finish(null), ms);
+				window[cbName] = (res) => {
+					const c = (res && (res.city || res.pro)) ? String(res.city || res.pro).trim() : "";
+					const d = (res && res.pro && res.pro !== c) ? String(res.pro).trim() : "";
+					finish(c ? { city: c, district: d } : null);
+				};
+				script.src = `https://whois.pconline.com.cn/ipJson.jsp?callback=${cbName}`;
+				script.async = true;
+				script.onerror = () => finish(null);
+				document.head.appendChild(script);
+			});
+		}
+
+		/** 主：优先浏览器本地直连拿到国内真实城市，再查自建 /api/weather */
 		async function fetchPrimary() {
-			const data = await fetchJson(buildUrl(), TIMEOUT_MS);
+			let url = buildUrl();
+			if (!city && !adcode) {
+				const localGeo = await detectLocalCityViaJsonp(2500);
+				if (localGeo && localGeo.city) {
+					const sep = url.includes("?") ? "&" : "?";
+					url += `${sep}city=${encodeURIComponent(localGeo.city)}`;
+					if (localGeo.district) {
+						url += `&district=${encodeURIComponent(localGeo.district)}`;
+					}
+				}
+			}
+			const data = await fetchJson(url, TIMEOUT_MS + 1500);
 			if (!data || data.temperature == null) throw new Error("返回内容不完整");
 			return data;
 		}

@@ -59,11 +59,45 @@ export async function onRequest(context) {
 	const url = new URL(request.url);
 	const cf = request.cf || {};
 
-	// 优先取查询参数，其次直接用 Cloudflare 原生访客坐标（默认北京兜底）
-	const lat = url.searchParams.get("lat") || cf.latitude || "39.9042";
-	const lon = url.searchParams.get("lon") || cf.longitude || "116.4074";
-	const city = url.searchParams.get("city") || cf.city || cf.region || "当前位置";
-	const district = cf.region && cf.region !== city ? cf.region : "";
+	// 优先取前端本地直连探测到的城市名（不走代理），再按城市名解析经纬度；
+	// 其次取显式 lat/lon，最后退回 Cloudflare request.cf（默认北京兜底）。
+	let lat = url.searchParams.get("lat") || "";
+	let lon = url.searchParams.get("lon") || "";
+	let city = (url.searchParams.get("city") || "").trim();
+	let district = (url.searchParams.get("district") || "").trim();
+
+	if (city && (!lat || !lon)) {
+		const cleanCity = city.replace(/(市|区|县|省|自治区)$/, "");
+		try {
+			const gRes = await fetch(
+				`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cleanCity)}&count=1&language=zh&format=json`,
+				{ cf: { cacheTtl: 86400, cacheEverything: true } },
+			);
+			if (gRes.ok) {
+				const gData = await gRes.json();
+				const hit = gData?.results?.[0];
+				if (hit && hit.latitude != null && hit.longitude != null) {
+					lat = String(hit.latitude);
+					lon = String(hit.longitude);
+					city = hit.name || city;
+					if (!district && hit.admin1 && hit.admin1 !== city) district = hit.admin1;
+				}
+			}
+		} catch {
+			// 地理编码失败则继续走 cf 兜底
+		}
+	}
+
+	if (!lat || !lon) {
+		lat = cf.latitude || "39.9042";
+		lon = cf.longitude || "116.4074";
+	}
+	if (!city) {
+		city = cf.city || cf.region || "当前位置";
+	}
+	if (!district && cf.region && cf.region !== city) {
+		district = cf.region;
+	}
 
 	const qs = new URLSearchParams({
 		latitude: String(lat),

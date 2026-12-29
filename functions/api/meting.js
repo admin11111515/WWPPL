@@ -56,6 +56,7 @@ function formatTrack(track) {
 }
 
 async function handleUrl(id) {
+	// 1. 优先带国内 IP 请求头直连网易云官方接口（320k -> 128k）
 	for (const br of [320000, 128000]) {
 		try {
 			const res = await fetch(
@@ -77,11 +78,38 @@ async function handleUrl(id) {
 				}
 			}
 		} catch {
-			// 继续尝试下一档码率或外链兜底
+			// 继续尝试下一档码率或国内映射兜底
 		}
 	}
 
-	// 官方外链兜底
+	// 2. 若 Cloudflare 海外节点被网易云地区风控，自动走国内 Meting 映射节点解析出国内 CDN 直链
+	const cnMirrors = [
+		`https://api.injahow.cn/meting/?server=netease&type=url&id=${encodeURIComponent(id)}`,
+		`https://api.qijieya.cn/meting/?server=netease&type=url&id=${encodeURIComponent(id)}`,
+	];
+	for (const mirror of cnMirrors) {
+		try {
+			const mRes = await fetch(mirror, {
+				redirect: "manual",
+				headers: { "User-Agent": NETEASE_HEADERS["User-Agent"] },
+			});
+			const loc = toHttps(mRes.headers.get("Location") || "");
+			if (loc && !loc.includes("404") && /^https?:\/\//i.test(loc)) {
+				return new Response(null, {
+					status: 302,
+					headers: {
+						Location: loc,
+						"Cache-Control": "public, max-age=600",
+						"Access-Control-Allow-Origin": "*",
+					},
+				});
+			}
+		} catch {
+			// 尝试下一个国内映射节点
+		}
+	}
+
+	// 3. 官方外链最终兜底
 	return new Response(null, {
 		status: 302,
 		headers: {
