@@ -1858,7 +1858,7 @@ const legacyLinks = [
 </div>
 
 <style>
-	:global(html),
+	:global(html.studio-html),
 	:global(body.studio-body) {
 		height: 100%;
 		margin: 0;
