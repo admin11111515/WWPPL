@@ -121,6 +121,8 @@ let pickerTarget = $state<"none" | "body" | "cover">("none");
 // ── Tags Manager State ────────────────────────────────────────
 let selectedTag = $state<string | null>(null);
 let renameTagValue = $state("");
+let newManagedTag = $state("");
+let customTags = $state<string[]>([]);
 let tagBatchBusy = $state(false);
 
 // ── Moments State ─────────────────────────────────────────────
@@ -236,6 +238,10 @@ let allCategories = $derived.by(() => {
 
 let tagStats = $derived.by(() => {
 	const map = new Map<string, { tag: string; count: number; d1Count: number; posts: UnifiedPostItem[] }>();
+	for (const ct of customTags) {
+		const t = ct.trim();
+		if (t && !map.has(t)) map.set(t, { tag: t, count: 0, d1Count: 0, posts: [] });
+	}
 	for (const p of unifiedPosts) {
 		for (const raw of p.tags) {
 			const t = raw.trim();
@@ -687,6 +693,29 @@ async function handleCoverUpload(files: FileList | null) {
 }
 
 // ── Batch Tag Operations ──────────────────────────────────────
+function persistCustomTags(next: string[]) {
+	customTags = next;
+	try {
+		localStorage.setItem("wwppl_custom_tags", JSON.stringify(next));
+	} catch {}
+}
+
+function createManagedTag() {
+	const t = newManagedTag.trim().replace(/^#/, "");
+	if (!t) return;
+	if (!customTags.includes(t)) persistCustomTags([...customTags, t]);
+	newManagedTag = "";
+	selectedTag = t;
+	renameTagValue = t;
+	notify(`已添加标签「#${t}」，写文章时可直接点选 ✓`);
+}
+
+function removeCustomUnusedTag(tag: string) {
+	persistCustomTags(customTags.filter((x) => x !== tag));
+	if (selectedTag === tag) selectedTag = null;
+	notify(`已移除空标签「#${tag}」`, "info");
+}
+
 async function batchRenameTag(oldTag: string) {
 	const next = renameTagValue.trim().replace(/^#/, "");
 	if (!next || next === oldTag) return;
@@ -932,6 +961,10 @@ async function saveSettings() {
 // ── Lifecycle, Popstate, Unsaved Guard & Shortcuts ────────────
 onMount(() => {
 	isDark = document.documentElement.classList.contains("dark");
+	try {
+		const savedTags = JSON.parse(localStorage.getItem("wwppl_custom_tags") || "[]");
+		if (Array.isArray(savedTags)) customTags = savedTags.filter((x) => typeof x === "string");
+	} catch {}
 	if (!location.hash) {
 		history.replaceState({ tab: "home", sub: "" }, "", "#home");
 	}
@@ -1411,7 +1444,20 @@ const legacyLinks = [
 					<div class="st-hero-head">
 						<div>
 							<h1 class="st-h1">标签与分类</h1>
-							<p class="st-sub">点任意标签即可查看关联文章、批量改名或一键移除；点文章直接进入编辑。</p>
+							<p class="st-sub">汇总全站所有文章标签（在线 + 仓库），支持新建常用标签、批量改名或点文章直接编辑。</p>
+						</div>
+						<div class="st-row-gap">
+							<input
+								type="text"
+								class="st-input st-input-sm"
+								style="width: 11rem;"
+								bind:value={newManagedTag}
+								onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); createManagedTag(); } }}
+								placeholder="输入新标签名…"
+							/>
+							<button type="button" class="st-btn st-btn-primary st-btn-sm" disabled={!newManagedTag.trim()} onclick={createManagedTag}>
+								+ 新建标签
+							</button>
 						</div>
 					</div>
 
@@ -1454,9 +1500,15 @@ const legacyLinks = [
 									<button type="button" class="st-btn st-btn-primary st-btn-sm" disabled={tagBatchBusy || !renameTagValue.trim() || renameTagValue.trim() === curTagObj.tag} onclick={() => batchRenameTag(curTagObj.tag)}>
 										批量重命名
 									</button>
-									<button type="button" class="st-btn st-btn-sm st-foot-danger" disabled={tagBatchBusy} onclick={() => batchDeleteTag(curTagObj.tag)}>
-										从在线文章移除
-									</button>
+									{#if curTagObj.count === 0}
+										<button type="button" class="st-btn st-btn-sm st-foot-danger" onclick={() => removeCustomUnusedTag(curTagObj.tag)}>
+											删除此空标签
+										</button>
+									{:else}
+										<button type="button" class="st-btn st-btn-sm st-foot-danger" disabled={tagBatchBusy} onclick={() => batchDeleteTag(curTagObj.tag)}>
+											从在线文章移除
+										</button>
+									{/if}
 								</div>
 
 								<div class="st-list">
