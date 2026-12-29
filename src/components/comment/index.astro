@@ -5,6 +5,7 @@ import Key from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
 import { removeFileExtension } from "@/utils/url-utils";
 import Artalk from "./Artalk.astro";
+import D1Comments from "./D1Comments.astro";
 import Disqus from "./Disqus.astro";
 import Giscus from "./Giscus.astro";
 import Twikoo from "./Twikoo.astro";
@@ -56,6 +57,7 @@ let commentService: string = commentConfig?.type || "none";
       </div>
       <!-- 评论内容区域 -->
       <div class="relative z-10 pl-2 pr-2">
+        {commentService === "d1" && <D1Comments path={path} />}
         {commentService === "twikoo" && <Twikoo path={path} />}
         {commentService === "waline" && <Waline path={path} />}
         {commentService === "giscus" && <Giscus />}

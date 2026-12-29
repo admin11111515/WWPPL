@@ -1,0 +1,433 @@
+---
+interface Props {
+	path: string;
+}
+
+const { path } = Astro.props;
+const normPath = path.replace(/\/+$/, "") || "/";
+---
+
+<div class="d1-comments" data-d1-comments data-path={normPath}>
+  <form class="d1c-form" data-d1c-form>
+    <div class="d1c-reply-bar hidden" data-d1c-reply-bar>
+      <span>正在回复 <b data-d1c-reply-nick></b></span>
+      <button type="button" class="d1c-cancel-reply" data-d1c-cancel-reply>取消</button>
+    </div>
+
+    <div class="d1c-meta-grid">
+      <input
+        type="text"
+        name="nick"
+        maxlength="30"
+        required
+        placeholder="昵称 *"
+        class="d1c-input"
+      />
+      <input
+        type="text"
+        name="qq"
+        maxlength="60"
+        placeholder="QQ / QQ邮箱（选填，自动显头像）"
+        class="d1c-input"
+      />
+      <input
+        type="text"
+        name="website"
+        maxlength="120"
+        placeholder="个人网站（选填）"
+        class="d1c-input"
+      />
+    </div>
+
+    <textarea
+      name="content"
+      rows="3"
+      maxlength="1500"
+      required
+      placeholder="随便说两句吧，无需登录、国内直连可用…"
+      class="d1c-textarea"
+    ></textarea>
+
+    <div class="d1c-actions">
+      <span class="d1c-status" data-d1c-status></span>
+      <button type="submit" class="d1c-submit" data-d1c-submit>发表评论</button>
+    </div>
+  </form>
+
+  <div class="d1c-list-head">
+    <span data-d1c-count>正在加载评论…</span>
+  </div>
+  <div class="d1c-list" data-d1c-list></div>
+</div>
+
+<style>
+  .d1-comments {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+  }
+  .d1c-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+  .d1c-reply-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.4rem 0.75rem;
+    border-radius: 0.6rem;
+    background: color-mix(in oklab, var(--primary) 10%, transparent);
+    color: var(--primary);
+    font-size: 0.8rem;
+  }
+  .d1c-reply-bar.hidden { display: none; }
+  .d1c-cancel-reply {
+    border: none;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    font-size: 0.78rem;
+    text-decoration: underline;
+  }
+  .d1c-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  @media (max-width: 640px) {
+    .d1c-meta-grid { grid-template-columns: 1fr; }
+  }
+  .d1c-input,
+  .d1c-textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.55rem 0.75rem;
+    border-radius: 0.65rem;
+    border: 1px solid var(--line-divider);
+    background: var(--page-bg);
+    color: inherit;
+    font-size: 0.875rem;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .d1c-input:focus,
+  .d1c-textarea:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--primary) 16%, transparent);
+  }
+  .d1c-textarea {
+    resize: vertical;
+    min-height: 5.5rem;
+    line-height: 1.65;
+  }
+  .d1c-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+  .d1c-status {
+    font-size: 0.78rem;
+    color: var(--content-meta);
+  }
+  .d1c-submit {
+    padding: 0.5rem 1.15rem;
+    border-radius: 0.65rem;
+    border: none;
+    background: var(--primary);
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+  }
+  .d1c-submit:hover { opacity: 0.9; }
+  .d1c-submit:disabled { opacity: 0.55; cursor: not-allowed; }
+
+  .d1c-list-head {
+    font-size: 0.82rem;
+    color: var(--content-meta);
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--line-divider);
+  }
+  .d1c-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+  :global(.d1c-item) {
+    display: flex;
+    gap: 0.75rem;
+    padding: 0.85rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--line-divider);
+    background: color-mix(in oklab, var(--card-bg) 75%, transparent);
+  }
+  :global(.d1c-avatar) {
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    flex: none;
+    object-fit: cover;
+    display: grid;
+    place-items: center;
+    font-size: 0.85rem;
+    font-weight: 700;
+    background: color-mix(in oklab, var(--primary) 14%, transparent);
+    color: var(--primary);
+  }
+  :global(.d1c-body) {
+    flex: 1;
+    min-width: 0;
+  }
+  :global(.d1c-head) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.35rem;
+  }
+  :global(.d1c-author) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.88rem;
+    font-weight: 600;
+  }
+  :global(.d1c-author a) {
+    color: inherit;
+    text-decoration: none;
+  }
+  :global(.d1c-author a:hover) {
+    color: var(--primary);
+  }
+  :global(.d1c-admin-badge) {
+    font-size: 0.68rem;
+    padding: 0.08rem 0.4rem;
+    border-radius: 999px;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 600;
+  }
+  :global(.d1c-time) {
+    font-size: 0.74rem;
+    opacity: 0.55;
+  }
+  :global(.d1c-tools) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.75rem;
+  }
+  :global(.d1c-tool-btn) {
+    border: none;
+    background: none;
+    padding: 0;
+    color: var(--content-meta);
+    cursor: pointer;
+    font-size: 0.75rem;
+  }
+  :global(.d1c-tool-btn:hover) { color: var(--primary); }
+  :global(.d1c-tool-btn.danger:hover) { color: #ef4444; }
+  :global(.d1c-text) {
+    font-size: 0.9rem;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  :global(.d1c-reply-tag) {
+    color: var(--primary);
+    font-weight: 600;
+    margin-right: 0.35rem;
+  }
+  :global(.d1c-empty) {
+    text-align: center;
+    padding: 1.75rem 0;
+    font-size: 0.85rem;
+    opacity: 0.6;
+  }
+</style>
+
+<script>
+  function esc(s: unknown): string {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function formatTime(iso: string): string {
+    if (!iso) return "";
+    return iso.replace("T", " ").slice(0, 16);
+  }
+
+  function initD1Comments() {
+    document.querySelectorAll<HTMLElement>("[data-d1-comments]").forEach((root) => {
+      if (root.dataset.bound === "1") return;
+      root.dataset.bound = "1";
+
+      const path = (root.dataset.path || location.pathname).replace(/\/+$/, "") || "/";
+      const form = root.querySelector<HTMLFormElement>("[data-d1c-form]");
+      const listEl = root.querySelector<HTMLElement>("[data-d1c-list]");
+      const countEl = root.querySelector<HTMLElement>("[data-d1c-count]");
+      const statusEl = root.querySelector<HTMLElement>("[data-d1c-status]");
+      const submitBtn = root.querySelector<HTMLButtonElement>("[data-d1c-submit]");
+      const replyBar = root.querySelector<HTMLElement>("[data-d1c-reply-bar]");
+      const replyNickEl = root.querySelector<HTMLElement>("[data-d1c-reply-nick]");
+      const cancelReplyBtn = root.querySelector<HTMLButtonElement>("[data-d1c-cancel-reply]");
+
+      let replyTo = "";
+      let replyNick = "";
+      let isAdmin = false;
+
+      // 恢复访客上次填写的昵称/QQ/网站
+      const nickInput = form?.querySelector<HTMLInputElement>('input[name="nick"]');
+      const qqInput = form?.querySelector<HTMLInputElement>('input[name="qq"]');
+      const webInput = form?.querySelector<HTMLInputElement>('input[name="website"]');
+      const textInput = form?.querySelector<HTMLTextAreaElement>('textarea[name="content"]');
+      try {
+        const saved = JSON.parse(localStorage.getItem("wwppl_comment_profile") || "null");
+        if (saved) {
+          if (nickInput && saved.nick) nickInput.value = saved.nick;
+          if (qqInput && saved.qq) qqInput.value = saved.qq;
+          if (webInput && saved.website) webInput.value = saved.website;
+        }
+      } catch {}
+
+      function clearReply() {
+        replyTo = "";
+        replyNick = "";
+        replyBar?.classList.add("hidden");
+      }
+      cancelReplyBtn?.addEventListener("click", clearReply);
+
+      function renderList(comments: any[]) {
+        if (!listEl || !countEl) return;
+        countEl.textContent = comments.length ? `共 ${comments.length} 条评论` : "还没有评论，来占个沙发吧";
+        if (!comments.length) {
+          listEl.innerHTML = '<div class="d1c-empty">暂无评论</div>';
+          return;
+        }
+        listEl.innerHTML = comments
+          .map((c) => {
+            const avatar = c.qq
+              ? `<img class="d1c-avatar" src="https://q1.qlogo.cn/g?b=qq&nk=${encodeURIComponent(c.qq)}&s=100" alt="" loading="lazy" />`
+              : `<div class="d1c-avatar">${esc((c.nick || "?").slice(0, 1).toUpperCase())}</div>`;
+            const nameHtml = c.website
+              ? `<a href="${esc(c.website)}" target="_blank" rel="noopener nofollow">${esc(c.nick)}</a>`
+              : `<span>${esc(c.nick)}</span>`;
+            const adminBadge = c.isAdmin ? '<span class="d1c-admin-badge">站长</span>' : "";
+            const replyPrefix = c.replyNick ? `<span class="d1c-reply-tag">@${esc(c.replyNick)}</span>` : "";
+            const delBtn = isAdmin
+              ? `<button type="button" class="d1c-tool-btn danger" data-del="${esc(c.id)}">删除</button>`
+              : "";
+            return `
+              <div class="d1c-item" data-id="${esc(c.id)}">
+                ${avatar}
+                <div class="d1c-body">
+                  <div class="d1c-head">
+                    <div class="d1c-author">${nameHtml}${adminBadge}<span class="d1c-time">${esc(formatTime(c.created))}</span></div>
+                    <div class="d1c-tools">
+                      <button type="button" class="d1c-tool-btn" data-reply-id="${esc(c.id)}" data-reply-nick="${esc(c.nick)}">回复</button>
+                      ${delBtn}
+                    </div>
+                  </div>
+                  <div class="d1c-text">${replyPrefix}${esc(c.content)}</div>
+                </div>
+              </div>
+            `;
+          })
+          .join("");
+
+        listEl.querySelectorAll<HTMLButtonElement>("[data-reply-id]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            replyTo = btn.dataset.replyId || "";
+            replyNick = btn.dataset.replyNick || "";
+            if (replyNickEl) replyNickEl.textContent = `@${replyNick}`;
+            replyBar?.classList.remove("hidden");
+            textInput?.focus();
+          });
+        });
+
+        listEl.querySelectorAll<HTMLButtonElement>("[data-del]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const id = btn.dataset.del;
+            if (!id || !confirm("确定删除这条评论吗？")) return;
+            try {
+              const r = await fetch(`/api/d1/comments/${encodeURIComponent(id)}`, { method: "DELETE" });
+              if (r.ok) loadComments();
+            } catch {}
+          });
+        });
+      }
+
+      async function loadComments() {
+        try {
+          const r = await fetch(`/api/d1/comments?path=${encodeURIComponent(path)}`);
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const data = await r.json();
+          if (!data.enabled) {
+            if (countEl) countEl.textContent = "评论服务在线上环境自动启用";
+            return;
+          }
+          isAdmin = Boolean(data.isAdmin);
+          renderList(Array.isArray(data.comments) ? data.comments : []);
+        } catch {
+          if (countEl) countEl.textContent = "本地预览暂不连接线上评论库";
+        }
+      }
+
+      form?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const nick = nickInput?.value.trim() || "";
+        const qq = qqInput?.value.trim() || "";
+        const website = webInput?.value.trim() || "";
+        const content = textInput?.value.trim() || "";
+        if (!nick || !content) return;
+
+        try {
+          localStorage.setItem("wwppl_comment_profile", JSON.stringify({ nick, qq, website }));
+        } catch {}
+
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = "发送中…";
+        }
+        if (statusEl) statusEl.textContent = "";
+
+        try {
+          const r = await fetch("/api/d1/comments", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ path, nick, qq, website, content, replyTo, replyNick }),
+          });
+          const data = await r.json();
+          if (!r.ok || !data.ok) throw new Error(data.error || `HTTP ${r.status}`);
+          if (textInput) textInput.value = "";
+          clearReply();
+          if (statusEl) statusEl.textContent = "发表成功 ✓";
+          await loadComments();
+        } catch (err) {
+          if (statusEl) statusEl.textContent = `发送失败：${err instanceof Error ? err.message : String(err)}`;
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = "发表评论";
+          }
+        }
+      });
+
+      loadComments();
+    });
+  }
+
+  initD1Comments();
+  if (!(window as any).__wwpplD1CommentsBound) {
+    (window as any).__wwpplD1CommentsBound = true;
+    document.addEventListener("swup:content:replace", initD1Comments);
+    document.addEventListener("swup:page:view", initD1Comments);
+  }
+</script>

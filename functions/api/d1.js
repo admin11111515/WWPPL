@@ -64,6 +64,24 @@ async function ensureSchema(db) {
 				created TEXT NOT NULL
 			)
 		`),
+		db.prepare(`
+			CREATE TABLE IF NOT EXISTS comments (
+				id TEXT PRIMARY KEY,
+				path TEXT NOT NULL,
+				nick TEXT NOT NULL,
+				qq TEXT NOT NULL DEFAULT '',
+				website TEXT NOT NULL DEFAULT '',
+				content TEXT NOT NULL,
+				reply_to TEXT NOT NULL DEFAULT '',
+				reply_nick TEXT NOT NULL DEFAULT '',
+				is_admin INTEGER NOT NULL DEFAULT 0,
+				created TEXT NOT NULL
+			)
+		`),
+		db.prepare(`
+			CREATE INDEX IF NOT EXISTS idx_comments_path
+			ON comments(path, created DESC)
+		`),
 	]);
 	schemaReady = true;
 }
@@ -497,6 +515,119 @@ export async function handleD1Api(request, env) {
 				await env.MEDIA.delete(`${idParam}.${ext}`).catch(() => {});
 			}
 			await env.DB.prepare("DELETE FROM images WHERE id = ?").bind(idParam).run();
+			return json({ ok: true, id: idParam });
+		}
+
+		return json({ error: "method not allowed" }, 405);
+	}
+
+	// 5. 自建国内直连评论系统：/api/d1/comments 或 /api/d1/comments/:id
+	if (subpath === "comments" || subpath.startsWith("comments/")) {
+		const idParam = subpath === "comments"
+			? ""
+			: decodeURIComponent(subpath.slice("comments/".length));
+
+		if (method === "GET") {
+			const pagePath = (url.searchParams.get("path") || "/")
+				.trim()
+				.replace(/\/+$/, "") || "/";
+			const isAdmin = await verifySession(request, env);
+			const { results } = await env.DB.prepare(
+				"SELECT id, path, nick, qq, website, content, reply_to, reply_nick, is_admin, created FROM comments WHERE path = ? ORDER BY created DESC LIMIT 200",
+			)
+				.bind(pagePath)
+				.all();
+			const list = (results || []).map((r) => ({
+				id: r.id,
+				path: r.path,
+				nick: r.nick,
+				qq: r.qq || "",
+				website: r.website || "",
+				content: r.content,
+				replyTo: r.reply_to || "",
+				replyNick: r.reply_nick || "",
+				isAdmin: Boolean(r.is_admin),
+				created: r.created,
+			}));
+			return new Response(
+				JSON.stringify({ enabled: true, isAdmin, comments: list }),
+				{
+					status: 200,
+					headers: {
+						"Content-Type": "application/json",
+						"Cache-Control": "no-store",
+						"X-Content-Type-Options": "nosniff",
+					},
+				},
+			);
+		}
+
+		if (method === "POST") {
+			let body;
+			try {
+				body = await request.json();
+			} catch {
+				return json({ error: "请求体不是合法 JSON" }, 400);
+			}
+			const pagePath = String(body.path || "/")
+				.trim()
+				.replace(/\/+$/, "") || "/";
+			const nick = String(body.nick || "").trim().slice(0, 30);
+			const content = String(body.content || "").trim().slice(0, 1500);
+			if (!nick) return json({ error: "请填写昵称" }, 400);
+			if (!content) return json({ error: "评论内容不能为空" }, 400);
+
+			// 提取纯数字 QQ（支持直接填 QQ 号或 xxx@qq.com）用于自动头像
+			const rawContact = String(body.qq || body.email || "").trim();
+			const qqMatch = rawContact.match(/^([1-9]\d{4,11})(?:@qq\.com)?$/i);
+			const qq = qqMatch ? qqMatch[1] : "";
+
+			let website = String(body.website || "").trim().slice(0, 200);
+			if (website && !/^https?:\/\//i.test(website)) {
+				website = `https://${website}`;
+			}
+			try {
+				if (website) new URL(website);
+			} catch {
+				website = "";
+			}
+
+			const replyTo = String(body.replyTo || "").trim().slice(0, 64);
+			const replyNick = String(body.replyNick || "").trim().slice(0, 30);
+			const isAdmin = (await verifySession(request, env)) ? 1 : 0;
+			const id = `c_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+			const created = new Date().toISOString();
+
+			await env.DB.prepare(
+				`INSERT INTO comments (id, path, nick, qq, website, content, reply_to, reply_nick, is_admin, created)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			)
+				.bind(id, pagePath, nick, qq, website, content, replyTo, replyNick, isAdmin, created)
+				.run();
+
+			return json({
+				ok: true,
+				comment: {
+					id,
+					path: pagePath,
+					nick,
+					qq,
+					website,
+					content,
+					replyTo,
+					replyNick,
+					isAdmin: Boolean(isAdmin),
+					created,
+				},
+			});
+		}
+
+		if (method === "DELETE") {
+			if (!(await verifySession(request, env))) {
+				return json({ error: "unauthorized" }, 401);
+			}
+			if (!idParam) return json({ error: "缺少评论 ID" }, 400);
+			await env.DB.prepare("DELETE FROM comments WHERE id = ?").bind(idParam).run();
 			return json({ ok: true, id: idParam });
 		}
 
