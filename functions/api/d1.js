@@ -593,7 +593,8 @@ export async function handleD1Api(request, env) {
 
 			const replyTo = String(body.replyTo || "").trim().slice(0, 64);
 			const replyNick = String(body.replyNick || "").trim().slice(0, 30);
-			const isAdmin = (await verifySession(request, env)) ? 1 : 0;
+			const hasAdminSession = await verifySession(request, env);
+			const isAdmin = hasAdminSession && Boolean(body.asAdmin) ? 1 : 0;
 			const id = `c_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 			const created = new Date().toISOString();
 

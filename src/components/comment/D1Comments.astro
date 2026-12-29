@@ -49,7 +49,13 @@ const normPath = path.replace(/\/+$/, "") || "/";
     ></textarea>
 
     <div class="d1c-actions">
-      <span class="d1c-status" data-d1c-status></span>
+      <div class="d1c-actions-left">
+        <label class="d1c-admin-check hidden" data-d1c-admin-wrap>
+          <input type="checkbox" data-d1c-as-admin />
+          <span>以站长身份发表</span>
+        </label>
+        <span class="d1c-status" data-d1c-status></span>
+      </div>
       <button type="submit" class="d1c-submit" data-d1c-submit>发表评论</button>
     </div>
   </form>
@@ -126,7 +132,23 @@ const normPath = path.replace(/\/+$/, "") || "/";
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
+    flex-wrap: wrap;
   }
+  .d1c-actions-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .d1c-admin-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.8rem;
+    color: var(--content-meta);
+    cursor: pointer;
+    user-select: none;
+  }
+  .d1c-admin-check.hidden { display: none; }
   .d1c-status {
     font-size: 0.78rem;
     color: var(--content-meta);
@@ -261,7 +283,10 @@ const normPath = path.replace(/\/+$/, "") || "/";
 
   function formatTime(iso: string): string {
     if (!iso) return "";
-    return iso.replace("T", " ").slice(0, 16);
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso.replace("T", " ").slice(0, 16);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
   function initD1Comments() {
@@ -278,6 +303,8 @@ const normPath = path.replace(/\/+$/, "") || "/";
       const replyBar = root.querySelector<HTMLElement>("[data-d1c-reply-bar]");
       const replyNickEl = root.querySelector<HTMLElement>("[data-d1c-reply-nick]");
       const cancelReplyBtn = root.querySelector<HTMLButtonElement>("[data-d1c-cancel-reply]");
+      const adminWrap = root.querySelector<HTMLElement>("[data-d1c-admin-wrap]");
+      const asAdminCheck = root.querySelector<HTMLInputElement>("[data-d1c-as-admin]");
 
       let replyTo = "";
       let replyNick = "";
@@ -374,6 +401,7 @@ const normPath = path.replace(/\/+$/, "") || "/";
             return;
           }
           isAdmin = Boolean(data.isAdmin);
+          if (adminWrap) adminWrap.classList.toggle("hidden", !isAdmin);
           renderList(Array.isArray(data.comments) ? data.comments : []);
         } catch {
           if (countEl) countEl.textContent = "本地预览暂不连接线上评论库";
@@ -399,10 +427,11 @@ const normPath = path.replace(/\/+$/, "") || "/";
         if (statusEl) statusEl.textContent = "";
 
         try {
+          const asAdmin = Boolean(isAdmin && asAdminCheck?.checked);
           const r = await fetch("/api/d1/comments", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ path, nick, qq, website, content, replyTo, replyNick }),
+            body: JSON.stringify({ path, nick, qq, website, content, replyTo, replyNick, asAdmin }),
           });
           const data = await r.json();
           if (!r.ok || !data.ok) throw new Error(data.error || `HTTP ${r.status}`);
