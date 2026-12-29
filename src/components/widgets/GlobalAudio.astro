@@ -8,8 +8,8 @@ const initialSong = musicList[0] || {};
 const showMini = musicPlayerConfig.showMiniPlayer ?? false;
 ---
 <div transition:persist="firefly-global-audio-wrapper">
-    <!-- 全局音频元素，持久化；preload="none" 避免未点击播放就预拉音频 -->
-    <audio id="global-audio-player" preload="none" data-initial-playlist={initialPlaylist}></audio>
+    <!-- 全局音频元素，持久化；离开页面/站内切换不断流 -->
+    <audio id="global-audio-player" preload="metadata" data-initial-playlist={initialPlaylist}></audio>
 
     {showMini && (
     <!-- 迷你播放器容器，只在非音乐页面显示 -->
@@ -98,9 +98,59 @@ const showMini = musicPlayerConfig.showMiniPlayer ?? false;
             // Initial binding
             this.handlePageLoad();
 
-            // Load initial song if needed
+            // 恢复上次播放进度（即使发生整页刷新也能无缝续播）
+            let startIdx = 0;
+            let resumeTime = 0;
+            try {
+                const saved = JSON.parse(sessionStorage.getItem('wwppl_music_state') || 'null');
+                if (saved && typeof saved.index === 'number' && saved.index >= 0 && saved.index < this.playlist.length) {
+                    startIdx = saved.index;
+                    resumeTime = Number(saved.time) || 0;
+                }
+            } catch {}
+
+            // Load initial song & attempt seamless autoplay on entry
             if (this.playlist.length > 0 && this.audio && !this.audio.src) {
-               this.loadSong(0, false);
+                const userPaused = (() => { try { return sessionStorage.getItem('wwppl_music_user_paused') === '1'; } catch { return false; } })();
+                this.loadSong(startIdx, !userPaused);
+                if (resumeTime > 1) {
+                    const seekOnce = () => {
+                        try {
+                            if (this.audio.duration && resumeTime < this.audio.duration - 2) {
+                                this.audio.currentTime = resumeTime;
+                            }
+                        } catch {}
+                    };
+                    this.audio.addEventListener('loadedmetadata', seekOnce, { once: true });
+                }
+                if (!userPaused) {
+                    this.armAutoPlayUnlock();
+                }
+            }
+
+            // 定期记录当前曲目与播放进度到 sessionStorage，防整页刷新中断
+            if (this.audio && !this._stateSaveBound) {
+                this._stateSaveBound = true;
+                let lastSave = 0;
+                this.audio.addEventListener('timeupdate', () => {
+                    const now = Date.now();
+                    if (now - lastSave < 1800) return;
+                    lastSave = now;
+                    try {
+                        sessionStorage.setItem('wwppl_music_state', JSON.stringify({
+                            index: this.currentIndex,
+                            time: Math.floor(this.audio.currentTime || 0),
+                        }));
+                    } catch {}
+                });
+                // 某首歌加载失败时自动跳下一首（最多连续跳过 5 首，避免死循环）
+                this._consecutiveErrors = 0;
+                this.audio.addEventListener('playing', () => { this._consecutiveErrors = 0; });
+                this.audio.addEventListener('error', () => {
+                    if (this.playlist.length <= 1 || this._consecutiveErrors >= 5) return;
+                    this._consecutiveErrors++;
+                    this.nextSong(true);
+                });
             }
 
             // Delegated click listeners for main player — work even if DOM binding hasn't happened yet
@@ -1142,9 +1192,12 @@ const showMini = musicPlayerConfig.showMiniPlayer ?? false;
             }
 
             if(autoPlay) {
-                this.audio.play().catch(e => console.error(e));
+                this.audio.play().catch(() => {
+                    // 浏览器拦截冷启动自动播放时，静默等待首次交互即刻解锁
+                    this.armAutoPlayUnlock();
+                });
             } else {
-                 if (this.isPlaying) this.audio.play(); 
+                 if (this.isPlaying) this.audio.play().catch(() => {}); 
             }
             
             this.updateUI();
@@ -1177,8 +1230,34 @@ const showMini = musicPlayerConfig.showMiniPlayer ?? false;
             }));
         }
         
+        armAutoPlayUnlock() {
+            if (this._unlockArmed) return;
+            this._unlockArmed = true;
+            const unlock = () => {
+                this._unlockArmed = false;
+                ['pointerdown', 'keydown', 'touchstart'].forEach(ev =>
+                    window.removeEventListener(ev, unlock, true)
+                );
+                try {
+                    if (sessionStorage.getItem('wwppl_music_user_paused') === '1') return;
+                } catch {}
+                if (this.audio && this.audio.paused) {
+                    if (!this.audio.src && this.pendingSongUrl) {
+                        this.audio.src = this.pendingSongUrl;
+                        this.pendingSongUrl = "";
+                        this.loadLyrics();
+                    }
+                    this.audio.play().catch(() => {});
+                }
+            };
+            ['pointerdown', 'keydown', 'touchstart'].forEach(ev =>
+                window.addEventListener(ev, unlock, { capture: true, passive: true })
+            );
+        }
+
         togglePlay() {
             if (this.audio.paused) {
+                try { sessionStorage.removeItem('wwppl_music_user_paused'); } catch {}
                 if (!this.audio.src && this.pendingSongUrl) {
                     this.audio.src = this.pendingSongUrl;
                     this.pendingSongUrl = "";
@@ -1187,8 +1266,9 @@ const showMini = musicPlayerConfig.showMiniPlayer ?? false;
                     this.audio.src = this.playlist[this.currentIndex].url;
                     this.loadLyrics();
                 }
-                this.audio.play();
+                this.audio.play().catch(() => {});
             } else {
+                try { sessionStorage.setItem('wwppl_music_user_paused', '1'); } catch {}
                 this.audio.pause();
             }
             // Broadcast play state change for sidebar sync
