@@ -921,8 +921,8 @@ const fullscreenCarouselInterval = Math.max(
                     
             {/* 主内容区包装器 - 包含静态栏位和swup容器，作为单个grid item */}
             <div class={staticBarClass}>
-                {/* 分类导航栏 - 全站渲染并显示 */}
-                {shouldRenderCategoryBar && <div id="category-bar-wrapper"><CategoryBar currentPostCategory={postCategory} /></div>}
+                {/* 分类导航栏 - 列表/归档/分类页显示，文章详情页隐藏以保持专注阅读 */}
+                {shouldRenderCategoryBar && !isPostPage && <div id="category-bar-wrapper"><CategoryBar currentPostCategory={postCategory} /></div>}
                 {/* 主内容区 - 始终渲染，确保 Swup 容器存在 */}
                 <main
                     id="swup-container"
@@ -985,52 +985,9 @@ const fullscreenCarouselInterval = Math.max(
 
 <FloatingControls headings={headings} />
 
-<div id="reading-progress-bar" aria-hidden="true"></div>
-
-<script>
-  if (!window.__wwpplReadProgressBound) {
-    window.__wwpplReadProgressBound = true;
-    const updateProgress = () => {
-      const bar = document.getElementById("reading-progress-bar");
-      if (!bar) return;
-      const isPost = location.pathname.startsWith("/posts/");
-      if (!isPost) {
-        bar.style.opacity = "0";
-        bar.style.transform = "scaleX(0)";
-        return;
-      }
-      const doc = document.documentElement;
-      const scrollTop = window.scrollY || doc.scrollTop || 0;
-      const max = Math.max(1, doc.scrollHeight - window.innerHeight);
-      const ratio = Math.min(1, Math.max(0, scrollTop / max));
-      bar.style.opacity = ratio > 0.01 ? "1" : "0";
-      bar.style.transform = `scaleX(${ratio})`;
-    };
-    window.addEventListener("scroll", updateProgress, { passive: true });
-    window.addEventListener("resize", updateProgress, { passive: true });
-    document.addEventListener("swup:contentReplaced", updateProgress);
-    updateProgress();
-  }
-</script>
-
 </Layout>
 
 <style is:global>
-  #reading-progress-bar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 2.5px;
-    background: var(--primary);
-    transform-origin: left center;
-    transform: scaleX(0);
-    opacity: 0;
-    z-index: 999;
-    pointer-events: none;
-    transition: opacity 0.2s ease, transform 0.08s linear;
-  }
-
   /* 右侧栏平滑过渡 */
   #right-sidebar {
     transition: opacity 0.35s ease-in-out,

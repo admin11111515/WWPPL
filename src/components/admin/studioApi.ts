@@ -399,3 +399,73 @@ export function formatBytes(bytes: number): string {
 	if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
 	return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
+
+
+// ── Static Repo Posts (read/write via GitHub Proxy) ───────────
+export interface StaticPostMeta {
+	id: string;
+	title: string;
+	published: number | string;
+	category?: string;
+	tags?: string[];
+	description?: string;
+	image?: string;
+}
+
+export async function listStaticPosts(): Promise<StaticPostMeta[]> {
+	try {
+		const res = await fetch("/api/allPostMeta.json");
+		if (!res.ok) return [];
+		const data = await res.json();
+		return Array.isArray(data) ? (data as StaticPostMeta[]) : [];
+	} catch {
+		return [];
+	}
+}
+
+export async function getRepoTextFile(path: string): Promise<{ text: string; sha: string }> {
+	const url = `/api/github/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}?ref=${REPO_BRANCH}&t=${Date.now()}`;
+	const res = await reqJson<{ content: string; sha: string }>(url);
+	return { text: decodeBase64Utf8(res.content), sha: res.sha };
+}
+
+export async function putRepoTextFile(
+	path: string,
+	text: string,
+	sha: string,
+	message: string,
+): Promise<{ sha: string }> {
+	const url = `/api/github/repos/${REPO_OWNER}/${REPO_NAME}/contents/${path}`;
+	const content = encodeBase64Utf8(text);
+	const res = await reqJson<{ content?: { sha?: string } }>(url, {
+		method: "PUT",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ message, content, sha, branch: REPO_BRANCH }),
+	});
+	return { sha: res.content?.sha || sha };
+}
+
+export function buildMarkdownWithFrontmatter(post: {
+	title: string;
+	published: string;
+	tags: string[];
+	category: string;
+	description: string;
+	image: string;
+	draft: boolean;
+	content: string;
+}): string {
+	const escQ = (s: string) => s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+	const lines = [
+		"---",
+		`title: "${escQ(post.title)}"`,
+		`published: ${post.published || new Date().toISOString().slice(0, 10)}`,
+		`tags: [${post.tags.map((t) => `"${escQ(t)}"`).join(", ")}]`,
+		`category: "${escQ(post.category || "生活")}"`,
+		`description: "${escQ(post.description || "")}"`,
+	];
+	if (post.image) lines.push(`image: "${escQ(post.image)}"`);
+	if (post.draft) lines.push("draft: true");
+	lines.push("---", "");
+	return `${lines.join("\n")}${post.content.trimStart()}\n`;
+}

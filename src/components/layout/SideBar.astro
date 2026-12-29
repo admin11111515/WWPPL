@@ -221,8 +221,7 @@ const hasInitiallyVisibleTopComponents = topComponents.some(
 							id={`${side}-sidebar-sticky`}
 							class:list={[
 								"flex flex-col w-full mt-0 gap-4",
-								"sticky",
-								hasInitiallyVisibleTopComponents ? "top-4" : "top-0",
+								"sticky top-22",
 							]}
 						>
 							{stickyComponents.map((comp, index) => {

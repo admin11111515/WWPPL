@@ -352,4 +352,7 @@
 	}
 	document.addEventListener("swup:content:replace", run);
 	document.addEventListener("swup:page:view", run);
+	window.addEventListener("popstate", function () {
+		setTimeout(run, 80);
+	});
 })();

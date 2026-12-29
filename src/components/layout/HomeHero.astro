@@ -263,5 +263,10 @@ const featuredQuote =
   }
 
   initHomeHero();
-  document.addEventListener("swup:contentReplaced", initHomeHero);
+  if (!window.__wwpplHomeHeroBound) {
+    window.__wwpplHomeHeroBound = true;
+    document.addEventListener("swup:content:replace", initHomeHero);
+    document.addEventListener("swup:page:view", initHomeHero);
+    document.addEventListener("astro:page-load", initHomeHero);
+  }
 </script>

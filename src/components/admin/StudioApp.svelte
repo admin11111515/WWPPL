@@ -6,6 +6,8 @@ import {
 	type D1Post,
 	type R2Image,
 	type SiteInfoData,
+	type StaticPostMeta,
+	buildMarkdownWithFrontmatter,
 	checkAuth,
 	deleteD1Moment,
 	deleteD1Post,
@@ -13,22 +15,39 @@ import {
 	formatBytes,
 	getD1Status,
 	getRepoJson,
+	getRepoTextFile,
 	listD1Moments,
 	listD1Posts,
 	listR2Images,
+	listStaticPosts,
 	login,
 	logout,
 	parseLocalMarkdown,
 	putRepoJson,
+	putRepoTextFile,
 	renderMarkdownPreview,
 	saveD1Moment,
 	saveD1Post,
 	uploadImageToR2,
 } from "./studioApi";
 
-type TabId = "home" | "posts" | "moments" | "media" | "settings";
+type TabId = "home" | "posts" | "tags" | "moments" | "media" | "settings";
 type EditorMode = "write" | "split" | "preview";
 type SettingsSub = "site" | "appearance";
+type PostSource = "d1" | "repo";
+
+interface UnifiedPostItem {
+	key: string; // "d1:<slug>" or "repo:<id>"
+	source: PostSource;
+	slug: string;
+	title: string;
+	published: string;
+	category: string;
+	tags: string[];
+	draft: boolean;
+	d1?: D1Post;
+	repo?: StaticPostMeta;
+}
 
 let authChecked = $state(false);
 let authed = $state(false);
@@ -41,10 +60,11 @@ let mobileNavOpen = $state(false);
 let moreOpen = $state(false);
 let isDark = $state(false);
 
-// Cloudflare D1/R2 status & data
+// Data
 let d1Enabled = $state(false);
 let r2Enabled = $state(false);
-let posts = $state<D1Post[]>([]);
+let d1Posts = $state<D1Post[]>([]);
+let staticPosts = $state<StaticPostMeta[]>([]);
 let moments = $state<D1Moment[]>([]);
 let images = $state<R2Image[]>([]);
 let loadingData = $state(false);
@@ -67,34 +87,48 @@ let quickMomentSending = $state(false);
 // ── Posts Studio State ────────────────────────────────────────
 let postListOpen = $state(true);
 let postSearch = $state("");
+let postSourceFilter = $state<"all" | "d1" | "repo">("all");
 let editorMode = $state<EditorMode>("write");
 let settingsDrawerOpen = $state(false);
 let savingPost = $state(false);
+let loadingRepoPost = $state(false);
 let uploadingPostImg = $state(false);
+let postDirty = $state(false);
 let postTextareaEl: HTMLTextAreaElement | undefined = $state();
 let mdFileInputEl: HTMLInputElement | undefined = $state();
 let postImgInputEl: HTMLInputElement | undefined = $state();
 let coverImgInputEl: HTMLInputElement | undefined = $state();
 
 // Current editing post
+let editSource = $state<PostSource>("d1");
+let editRepoPath = $state("");
+let editRepoSha = $state("");
 let editSlug = $state("");
-let editOriginalSlug = $state("");
+let editOriginalKey = $state("");
 let editTitle = $state("");
 let editContent = $state("");
 let editDescription = $state("");
 let editCategory = $state("生活");
-let editTagsStr = $state("");
+let editTags = $state<string[]>([]);
+let newTagInput = $state("");
 let editImage = $state("");
 let editPublished = $state(todayStr());
 let editDraft = $state(false);
 
-// R2 Picker Modal (for inserting into post body or cover)
+// R2 Picker Modal
 let pickerTarget = $state<"none" | "body" | "cover">("none");
 
+// ── Tags Manager State ────────────────────────────────────────
+let selectedTag = $state<string | null>(null);
+let renameTagValue = $state("");
+let tagBatchBusy = $state(false);
+
 // ── Moments State ─────────────────────────────────────────────
+let editMomentId = $state("");
 let momentText = $state("");
 let momentImages = $state<string[]>([]);
-let momentTagsStr = $state("");
+let momentTags = $state<string[]>([]);
+let momentTagInput = $state("");
 let momentPinned = $state(false);
 let savingMoment = $state(false);
 let uploadingMomentImg = $state(false);
@@ -139,17 +173,88 @@ let appearance = $state<AppearanceData>({
 	pages: {},
 });
 
-// Derived
+// ── Derived Unified Lists ─────────────────────────────────────
+let unifiedPosts = $derived.by<UnifiedPostItem[]>(() => {
+	const list: UnifiedPostItem[] = [];
+	const seenSlugs = new Set<string>();
+	for (const p of d1Posts) {
+		seenSlugs.add(p.slug);
+		list.push({
+			key: `d1:${p.slug}`,
+			source: "d1",
+			slug: p.slug,
+			title: p.title || p.slug,
+			published: (p.published || "").slice(0, 10),
+			category: p.category || "未分类",
+			tags: p.tags || [],
+			draft: Boolean(p.draft),
+			d1: p,
+		});
+	}
+	for (const s of staticPosts) {
+		if (seenSlugs.has(s.id)) continue;
+		const d = new Date(Number(s.published) || s.published || 0);
+		const dateStr = Number.isNaN(d.getTime())
+			? ""
+			: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+		list.push({
+			key: `repo:${s.id}`,
+			source: "repo",
+			slug: s.id,
+			title: s.title || s.id,
+			published: dateStr,
+			category: s.category || "未分类",
+			tags: Array.isArray(s.tags) ? s.tags : [],
+			draft: false,
+			repo: s,
+		});
+	}
+	return list.sort((a, b) => (b.published || "").localeCompare(a.published || ""));
+});
+
 let filteredPosts = $derived(
-	posts.filter((p) => {
+	unifiedPosts.filter((p) => {
+		if (postSourceFilter !== "all" && p.source !== postSourceFilter) return false;
 		const q = postSearch.trim().toLowerCase();
 		if (!q) return true;
 		return (
 			p.title.toLowerCase().includes(q) ||
 			p.slug.toLowerCase().includes(q) ||
-			(p.category || "").toLowerCase().includes(q)
+			p.category.toLowerCase().includes(q) ||
+			p.tags.some((t) => t.toLowerCase().includes(q))
 		);
 	}),
+);
+
+let allCategories = $derived.by(() => {
+	const set = new Set<string>(["生活", "技术", "读书", "音乐", "随笔"]);
+	for (const p of unifiedPosts) {
+		if (p.category && p.category !== "未分类") set.add(p.category);
+	}
+	return Array.from(set);
+});
+
+let tagStats = $derived.by(() => {
+	const map = new Map<string, { tag: string; count: number; d1Count: number; posts: UnifiedPostItem[] }>();
+	for (const p of unifiedPosts) {
+		for (const raw of p.tags) {
+			const t = raw.trim();
+			if (!t) continue;
+			let entry = map.get(t);
+			if (!entry) {
+				entry = { tag: t, count: 0, d1Count: 0, posts: [] };
+				map.set(t, entry);
+			}
+			entry.count++;
+			if (p.source === "d1") entry.d1Count++;
+			entry.posts.push(p);
+		}
+	}
+	return Array.from(map.values()).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+});
+
+let suggestedTags = $derived(
+	tagStats.map((x) => x.tag).filter((t) => !editTags.includes(t)).slice(0, 12),
 );
 
 let filteredImages = $derived(
@@ -180,14 +285,46 @@ function greeting(): string {
 	return "晚上好，欢迎回到创作台";
 }
 
-function switchTab(tab: TabId) {
+// ── Real Browser History Navigation (Back / Forward) ──────────
+function pushRoute(tab: TabId, sub = "") {
+	const hash = sub ? `#${tab}/${encodeURIComponent(sub)}` : `#${tab}`;
+	if (location.hash !== hash) {
+		history.pushState({ tab, sub }, "", hash);
+	}
+}
+
+function switchTab(tab: TabId, push = true) {
+	if (activeTab === "posts" && tab !== "posts" && postDirty) {
+		if (!confirm("当前文章有未保存的改动，确定离开吗？")) return;
+		postDirty = false;
+	}
 	activeTab = tab;
 	mobileNavOpen = false;
-	if (typeof history !== "undefined") {
-		history.replaceState(null, "", `#${tab}`);
-	}
+	if (push) pushRoute(tab);
 	if (tab === "settings" && !settingsLoaded && !settingsLoading) {
 		loadSettings();
+	}
+}
+
+function applyHashFromLocation() {
+	const raw = location.hash.replace(/^#/, "");
+	if (!raw) {
+		activeTab = "home";
+		return;
+	}
+	const slash = raw.indexOf("/");
+	const tabPart = (slash === -1 ? raw : raw.slice(0, slash)) as TabId;
+	const subPart = slash === -1 ? "" : decodeURIComponent(raw.slice(slash + 1));
+
+	if (["home", "posts", "tags", "moments", "media", "settings"].includes(tabPart)) {
+		activeTab = tabPart;
+		if (tabPart === "settings" && !settingsLoaded && !settingsLoading) {
+			loadSettings();
+		}
+		if (tabPart === "posts" && subPart && subPart !== editOriginalKey) {
+			const match = unifiedPosts.find((p) => p.key === subPart);
+			if (match) openUnifiedPost(match, false);
+		}
 	}
 }
 
@@ -212,6 +349,7 @@ async function handleLogin(e?: Event) {
 		authed = true;
 		password = "";
 		await bootstrapData();
+		applyHashFromLocation();
 	} catch (err) {
 		loginError = err instanceof Error ? err.message : "密码错误";
 	} finally {
@@ -228,16 +366,17 @@ async function handleLogout() {
 async function bootstrapData() {
 	loadingData = true;
 	try {
-		const status = await getD1Status();
+		const [status, sPosts] = await Promise.all([getD1Status(), listStaticPosts()]);
 		d1Enabled = status.enabled;
 		r2Enabled = status.r2;
+		staticPosts = sPosts;
 		if (d1Enabled) {
 			const [pList, mList, imgRes] = await Promise.all([
 				listD1Posts().catch(() => []),
 				listD1Moments().catch(() => []),
 				listR2Images().catch(() => ({ r2: false, images: [] })),
 			]);
-			posts = pList;
+			d1Posts = pList;
 			moments = mList;
 			images = imgRes.images;
 			if (imgRes.r2) r2Enabled = true;
@@ -247,46 +386,171 @@ async function bootstrapData() {
 	}
 }
 
-// ── Posts Actions ─────────────────────────────────────────────
-function newPost() {
+// ── Tag Chip Helpers ──────────────────────────────────────────
+function addTag(raw: string) {
+	const parts = raw
+		.split(/[,，\s]+/)
+		.map((s) => s.trim().replace(/^#/, ""))
+		.filter(Boolean);
+	if (!parts.length) return;
+	const next = [...editTags];
+	for (const t of parts) {
+		if (!next.includes(t)) next.push(t);
+	}
+	editTags = next;
+	newTagInput = "";
+	postDirty = true;
+}
+
+function removeTag(t: string) {
+	editTags = editTags.filter((x) => x !== t);
+	postDirty = true;
+}
+
+function onTagKeydown(e: KeyboardEvent) {
+	if (e.key === "Enter" || e.key === "," || e.key === "，") {
+		e.preventDefault();
+		addTag(newTagInput);
+	} else if (e.key === "Backspace" && !newTagInput && editTags.length > 0) {
+		editTags = editTags.slice(0, -1);
+		postDirty = true;
+	}
+}
+
+// ── Posts Actions (Unified D1 + Repo) ─────────────────────────
+function newPost(push = true) {
+	if (postDirty && !confirm("当前文章有未保存的改动，确定新建吗？")) return;
+	editSource = "d1";
+	editRepoPath = "";
+	editRepoSha = "";
 	editSlug = "";
-	editOriginalSlug = "";
+	editOriginalKey = "";
 	editTitle = "";
 	editContent = "";
 	editDescription = "";
 	editCategory = "生活";
-	editTagsStr = "";
+	editTags = [];
+	newTagInput = "";
 	editImage = "";
 	editPublished = todayStr();
 	editDraft = false;
-	switchTab("posts");
+	postDirty = false;
+	activeTab = "posts";
+	mobileNavOpen = false;
+	if (push) pushRoute("posts");
 }
 
-function openPost(p: D1Post) {
-	editSlug = p.slug;
-	editOriginalSlug = p.slug;
-	editTitle = p.title || "";
-	editContent = p.content || "";
-	editDescription = p.description || "";
-	editCategory = p.category || "生活";
-	editTagsStr = (p.tags || []).join(", ");
-	editImage = p.image || "";
-	editPublished = (p.published || todayStr()).slice(0, 10);
-	editDraft = Boolean(p.draft);
-	switchTab("posts");
+async function openUnifiedPost(item: UnifiedPostItem, push = true) {
+	if (postDirty && item.key !== editOriginalKey) {
+		if (!confirm("当前文章有未保存的改动，确定切换文章吗？")) return;
+	}
+	activeTab = "posts";
+	mobileNavOpen = false;
+	if (push) pushRoute("posts", item.key);
+
+	if (item.source === "d1" && item.d1) {
+		const p = item.d1;
+		editSource = "d1";
+		editRepoPath = "";
+		editRepoSha = "";
+		editSlug = p.slug;
+		editOriginalKey = item.key;
+		editTitle = p.title || "";
+		editContent = p.content || "";
+		editDescription = p.description || "";
+		editCategory = p.category || "生活";
+		editTags = [...(p.tags || [])];
+		editImage = p.image || "";
+		editPublished = (p.published || todayStr()).slice(0, 10);
+		editDraft = Boolean(p.draft);
+		postDirty = false;
+		return;
+	}
+
+	// 静态仓库文章：通过 GitHub 代理拉取原始 Markdown
+	loadingRepoPost = true;
+	editSource = "repo";
+	editOriginalKey = item.key;
+	editSlug = item.slug;
+	editTitle = item.title;
+	editCategory = item.category;
+	editTags = [...item.tags];
+	editPublished = item.published || todayStr();
+	editContent = "正在读取仓库文章内容…";
+	postDirty = false;
+
+	try {
+		const candidates = [`src/content/posts/${item.slug}.md`, `src/content/posts/${item.slug}.mdx`];
+		let loaded: { text: string; sha: string; path: string } | null = null;
+		for (const path of candidates) {
+			try {
+				const r = await getRepoTextFile(path);
+				loaded = { ...r, path };
+				break;
+			} catch {}
+		}
+		if (!loaded) throw new Error("未在仓库找到对应 Markdown 文件");
+		const parsed = parseLocalMarkdown(loaded.text);
+		editRepoPath = loaded.path;
+		editRepoSha = loaded.sha;
+		if (parsed.title) editTitle = parsed.title;
+		if (parsed.category) editCategory = parsed.category;
+		if (parsed.tags) editTags = parsed.tags;
+		editDescription = parsed.description || "";
+		editImage = parsed.image || "";
+		if (parsed.published) editPublished = parsed.published;
+		editContent = parsed.body;
+		editDraft = false;
+		postDirty = false;
+	} catch (err) {
+		notify(`读取仓库文章失败：${err instanceof Error ? err.message : String(err)}`, "err");
+	} finally {
+		loadingRepoPost = false;
+	}
 }
 
 async function publishPost() {
+	if (newTagInput.trim()) addTag(newTagInput);
 	if (!editTitle.trim()) {
 		notify("先写个标题吧", "err");
 		return;
 	}
-	if (!d1Enabled) {
-		notify("当前环境未连接 Cloudflare D1，请在线上后台发布", "err");
-		return;
-	}
+
 	savingPost = true;
 	try {
+		if (editSource === "repo" && editRepoPath && editRepoSha) {
+			const md = buildMarkdownWithFrontmatter({
+				title: editTitle.trim(),
+				published: editPublished || todayStr(),
+				tags: editTags,
+				category: editCategory.trim() || "生活",
+				description: editDescription.trim(),
+				image: editImage.trim(),
+				draft: editDraft,
+				content: editContent,
+			});
+			const res = await putRepoTextFile(
+				editRepoPath,
+				md,
+				editRepoSha,
+				`content: update ${editTitle.trim()}`,
+			);
+			editRepoSha = res.sha;
+			postDirty = false;
+			// 更新本地列表里的元数据，立即可见
+			staticPosts = staticPosts.map((s) =>
+				s.id === editSlug
+					? { ...s, title: editTitle.trim(), category: editCategory.trim(), tags: [...editTags] }
+					: s,
+			);
+			notify("仓库文章已保存（Cloudflare 约 1–2 分钟生效）✓");
+			return;
+		}
+
+		if (!d1Enabled) {
+			notify("当前环境未连接 Cloudflare D1，请在线上后台发布", "err");
+			return;
+		}
 		const slug =
 			editSlug.trim() ||
 			editTitle
@@ -294,10 +558,6 @@ async function publishPost() {
 				.replace(/[\\/?#%*:"<>|]/g, "-")
 				.replace(/\s+/g, "-")
 				.slice(0, 60);
-		const tags = editTagsStr
-			.split(/[,，\s]+/)
-			.map((s) => s.trim())
-			.filter(Boolean);
 		const res = await saveD1Post({
 			slug,
 			title: editTitle.trim(),
@@ -310,28 +570,37 @@ async function publishPost() {
 					.trim()
 					.slice(0, 90),
 			category: editCategory.trim() || "生活",
-			tags,
+			tags: editTags,
 			image: editImage.trim(),
 			published: editPublished || todayStr(),
 			draft: editDraft,
 		});
 		editSlug = res.slug;
-		editOriginalSlug = res.slug;
-		posts = await listD1Posts();
-		notify(editDraft ? "草稿已保存" : "已 0 秒发布上线 ✓");
+		editOriginalKey = `d1:${res.slug}`;
+		postDirty = false;
+		d1Posts = await listD1Posts();
+		pushRoute("posts", editOriginalKey);
+		notify(editDraft ? "草稿已保存 ✓" : "已 0 秒发布上线 ✓");
 	} catch (err) {
-		notify(`发布失败：${err instanceof Error ? err.message : String(err)}`, "err");
+		notify(`保存失败：${err instanceof Error ? err.message : String(err)}`, "err");
 	} finally {
 		savingPost = false;
 	}
 }
 
-async function removePost(p: D1Post) {
-	if (!confirm(`确定删除文章《${p.title}》吗？删除后立即从前台下线。`)) return;
+async function removeD1PostItem(item: UnifiedPostItem) {
+	if (item.source !== "d1") {
+		notify("仓库静态文章请在编辑器中修改，或从 Git 仓库删除", "info");
+		return;
+	}
+	if (!confirm(`确定删除在线文章《${item.title}》吗？删除后立即从前台下线。`)) return;
 	try {
-		await deleteD1Post(p.slug);
-		posts = posts.filter((x) => x.slug !== p.slug);
-		if (editOriginalSlug === p.slug) newPost();
+		await deleteD1Post(item.slug);
+		d1Posts = d1Posts.filter((x) => x.slug !== item.slug);
+		if (editOriginalKey === item.key) {
+			postDirty = false;
+			newPost(false);
+		}
 		notify("文章已删除", "info");
 	} catch (err) {
 		notify(`删除失败：${err instanceof Error ? err.message : String(err)}`, "err");
@@ -342,12 +611,14 @@ function insertAtCursor(before: string, after = "") {
 	const el = postTextareaEl;
 	if (!el) {
 		editContent += before + after;
+		postDirty = true;
 		return;
 	}
 	const start = el.selectionStart ?? editContent.length;
 	const end = el.selectionEnd ?? editContent.length;
 	const sel = editContent.slice(start, end);
 	editContent = editContent.slice(0, start) + before + sel + after + editContent.slice(end);
+	postDirty = true;
 	requestAnimationFrame(() => {
 		el.focus();
 		const pos = start + before.length + sel.length;
@@ -363,11 +634,12 @@ async function handleEditorFiles(files: FileList | File[]) {
 			const parsed = parseLocalMarkdown(text);
 			if (parsed.title) editTitle = parsed.title;
 			if (parsed.category) editCategory = parsed.category;
-			if (parsed.tags?.length) editTagsStr = parsed.tags.join(", ");
+			if (parsed.tags?.length) editTags = parsed.tags;
 			if (parsed.description) editDescription = parsed.description;
 			if (parsed.image) editImage = parsed.image;
 			if (parsed.published) editPublished = parsed.published;
 			editContent = parsed.body;
+			postDirty = true;
 			notify(`已导入 ${f.name}`);
 			continue;
 		}
@@ -405,6 +677,7 @@ async function handleCoverUpload(files: FileList | null) {
 		const img = await uploadImageToR2(files[0]);
 		images = [img, ...images.filter((x) => x.id !== img.id)];
 		editImage = img.url;
+		postDirty = true;
 		notify("封面图已秒传至 R2 ✓");
 	} catch (err) {
 		notify(`封面上传失败：${err instanceof Error ? err.message : String(err)}`, "err");
@@ -413,7 +686,57 @@ async function handleCoverUpload(files: FileList | null) {
 	}
 }
 
-// ── Moments Actions ───────────────────────────────────────────
+// ── Batch Tag Operations ──────────────────────────────────────
+async function batchRenameTag(oldTag: string) {
+	const next = renameTagValue.trim().replace(/^#/, "");
+	if (!next || next === oldTag) return;
+	const affectedD1 = d1Posts.filter((p) => (p.tags || []).includes(oldTag));
+	if (affectedD1.length === 0) {
+		notify("该标签目前只在静态仓库文章中，请点下方文章进入编辑后修改", "info");
+		return;
+	}
+	tagBatchBusy = true;
+	try {
+		for (const p of affectedD1) {
+			const updatedTags = Array.from(
+				new Set((p.tags || []).map((t) => (t === oldTag ? next : t))),
+			);
+			await saveD1Post({ ...p, tags: updatedTags });
+		}
+		d1Posts = await listD1Posts();
+		selectedTag = next;
+		renameTagValue = next;
+		notify(`已将 ${affectedD1.length} 篇在线文章的标签「${oldTag}」改为「${next}」✓`);
+	} catch (err) {
+		notify(`重命名失败：${err instanceof Error ? err.message : String(err)}`, "err");
+	} finally {
+		tagBatchBusy = false;
+	}
+}
+
+async function batchDeleteTag(tag: string) {
+	const affectedD1 = d1Posts.filter((p) => (p.tags || []).includes(tag));
+	if (affectedD1.length === 0) {
+		notify("该标签目前只在静态仓库文章中，请点下方文章进入编辑后移除", "info");
+		return;
+	}
+	if (!confirm(`确定从 ${affectedD1.length} 篇在线文章中移除标签「#${tag}」吗？`)) return;
+	tagBatchBusy = true;
+	try {
+		for (const p of affectedD1) {
+			await saveD1Post({ ...p, tags: (p.tags || []).filter((t) => t !== tag) });
+		}
+		d1Posts = await listD1Posts();
+		selectedTag = null;
+		notify(`已移除标签「#${tag}」✓`, "info");
+	} catch (err) {
+		notify(`操作失败：${err instanceof Error ? err.message : String(err)}`, "err");
+	} finally {
+		tagBatchBusy = false;
+	}
+}
+
+// ── Moments Actions (Create + Edit + Delete) ──────────────────
 async function publishQuickMoment() {
 	if (!quickMomentText.trim()) return;
 	quickMomentSending = true;
@@ -429,29 +752,50 @@ async function publishQuickMoment() {
 	}
 }
 
+function startEditMoment(m: D1Moment) {
+	editMomentId = m.id;
+	momentText = m.content || "";
+	momentImages = [...(m.images || [])];
+	momentTags = [...(m.tags || [])];
+	momentPinned = Boolean(m.pinned);
+	window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function cancelEditMoment() {
+	editMomentId = "";
+	momentText = "";
+	momentImages = [];
+	momentTags = [];
+	momentTagInput = "";
+	momentPinned = false;
+}
+
+function addMomentTag(raw: string) {
+	const parts = raw.split(/[,，\s]+/).map((s) => s.trim().replace(/^#/, "")).filter(Boolean);
+	if (!parts.length) return;
+	momentTags = Array.from(new Set([...momentTags, ...parts]));
+	momentTagInput = "";
+}
+
 async function publishMoment() {
+	if (momentTagInput.trim()) addMomentTag(momentTagInput);
 	if (!momentText.trim() && momentImages.length === 0) {
 		notify("写点内容或配张图吧", "err");
 		return;
 	}
 	savingMoment = true;
 	try {
-		const tags = momentTagsStr
-			.split(/[,，\s]+/)
-			.map((s) => s.trim())
-			.filter(Boolean);
 		await saveD1Moment({
+			id: editMomentId || undefined,
 			content: momentText.trim() || "分享图片",
 			images: momentImages,
-			tags,
+			tags: momentTags,
 			pinned: momentPinned,
 		});
-		momentText = "";
-		momentImages = [];
-		momentTagsStr = "";
-		momentPinned = false;
+		const wasEdit = Boolean(editMomentId);
+		cancelEditMoment();
 		moments = await listD1Moments();
-		notify("朋友圈动态已秒发上线 ✓");
+		notify(wasEdit ? "动态已更新 ✓" : "朋友圈动态已秒发上线 ✓");
 	} catch (err) {
 		notify(`发布失败：${err instanceof Error ? err.message : String(err)}`, "err");
 	} finally {
@@ -482,6 +826,7 @@ async function removeMoment(m: D1Moment) {
 	try {
 		await deleteD1Moment(m.id);
 		moments = moments.filter((x) => x.id !== m.id);
+		if (editMomentId === m.id) cancelEditMoment();
 		notify("动态已删除", "info");
 	} catch (err) {
 		notify(`删除失败：${err instanceof Error ? err.message : String(err)}`, "err");
@@ -584,12 +929,11 @@ async function saveSettings() {
 	}
 }
 
-// ── Lifecycle & Global Shortcuts ──────────────────────────────
+// ── Lifecycle, Popstate, Unsaved Guard & Shortcuts ────────────
 onMount(() => {
 	isDark = document.documentElement.classList.contains("dark");
-	const hash = location.hash.replace(/^#/, "") as TabId;
-	if (["home", "posts", "moments", "media", "settings"].includes(hash)) {
-		activeTab = hash;
+	if (!location.hash) {
+		history.replaceState({ tab: "home", sub: "" }, "", "#home");
 	}
 
 	checkAuth().then(async (ok) => {
@@ -597,10 +941,17 @@ onMount(() => {
 		authChecked = true;
 		if (ok) {
 			await bootstrapData();
-			if (activeTab === "settings") loadSettings();
+			applyHashFromLocation();
 		}
 	});
 
+	const onPop = () => applyHashFromLocation();
+	const onBeforeUnload = (e: BeforeUnloadEvent) => {
+		if (postDirty) {
+			e.preventDefault();
+			e.returnValue = "";
+		}
+	};
 	const onKey = (e: KeyboardEvent) => {
 		if (e.key === "Escape") {
 			settingsDrawerOpen = false;
@@ -618,8 +969,17 @@ onMount(() => {
 			}
 		}
 	};
+
+	window.addEventListener("popstate", onPop);
+	window.addEventListener("hashchange", onPop);
+	window.addEventListener("beforeunload", onBeforeUnload);
 	window.addEventListener("keydown", onKey);
-	return () => window.removeEventListener("keydown", onKey);
+	return () => {
+		window.removeEventListener("popstate", onPop);
+		window.removeEventListener("hashchange", onPop);
+		window.removeEventListener("beforeunload", onBeforeUnload);
+		window.removeEventListener("keydown", onKey);
+	};
 });
 
 const legacyLinks = [
@@ -634,9 +994,7 @@ const legacyLinks = [
 </script>
 
 {#if !authChecked}
-	<div class="st-center">
-		<div class="st-spinner"></div>
-	</div>
+	<div class="st-center"><div class="st-spinner"></div></div>
 {:else if !authed}
 	<div class="st-login-wrap">
 		<form class="st-login-card" onsubmit={handleLogin}>
@@ -647,16 +1005,8 @@ const legacyLinks = [
 					<p>输入后台密码继续</p>
 				</div>
 			</div>
-			<input
-				type="password"
-				class="st-input"
-				bind:value={password}
-				placeholder="••••••••"
-				autocomplete="current-password"
-			/>
-			{#if loginError}
-				<p class="st-err">{loginError}</p>
-			{/if}
+			<input type="password" class="st-input" bind:value={password} placeholder="••••••••" autocomplete="current-password" />
+			{#if loginError}<p class="st-err">{loginError}</p>{/if}
 			<button type="submit" class="st-btn st-btn-primary st-w-full" disabled={loggingIn}>
 				{loggingIn ? "验证中…" : "进入创作台"}
 			</button>
@@ -665,7 +1015,6 @@ const legacyLinks = [
 	</div>
 {:else}
 	<div class="st-shell">
-		<!-- 左侧导航栏 -->
 		<aside class="st-rail" class:open={mobileNavOpen}>
 			<div class="st-rail-top">
 				<button type="button" class="st-brand" onclick={() => switchTab("home")}>
@@ -688,7 +1037,12 @@ const legacyLinks = [
 				<button type="button" class="st-nav-item" class:active={activeTab === "posts"} onclick={() => switchTab("posts")}>
 					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
 					<span>文章</span>
-					{#if posts.length > 0}<em class="st-count">{posts.length}</em>{/if}
+					{#if unifiedPosts.length > 0}<em class="st-count">{unifiedPosts.length}</em>{/if}
+				</button>
+				<button type="button" class="st-nav-item" class:active={activeTab === "tags"} onclick={() => switchTab("tags")}>
+					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><circle cx="7" cy="7" r="1.2"/></svg>
+					<span>标签与分类</span>
+					{#if tagStats.length > 0}<em class="st-count">{tagStats.length}</em>{/if}
 				</button>
 				<button type="button" class="st-nav-item" class:active={activeTab === "moments"} onclick={() => switchTab("moments")}>
 					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg>
@@ -721,9 +1075,7 @@ const legacyLinks = [
 
 			<div class="st-rail-foot">
 				<a href="/" target="_blank" rel="noopener" class="st-foot-btn">看前台 ↗</a>
-				<button type="button" class="st-foot-btn" onclick={toggleTheme}>
-					{isDark ? "浅色" : "深色"}
-				</button>
+				<button type="button" class="st-foot-btn" onclick={toggleTheme}>{isDark ? "浅色" : "深色"}</button>
 				<button type="button" class="st-foot-btn st-foot-danger" onclick={handleLogout}>退出</button>
 			</div>
 		</aside>
@@ -732,15 +1084,13 @@ const legacyLinks = [
 			<button type="button" class="st-mask" aria-label="关闭菜单" onclick={() => (mobileNavOpen = false)}></button>
 		{/if}
 
-		<!-- 主工作区 -->
 		<main class="st-main">
-			<!-- 移动端顶栏 -->
 			<header class="st-mobile-bar">
 				<button type="button" class="st-icon-btn" aria-label="菜单" onclick={() => (mobileNavOpen = true)}>☰</button>
 				<span class="st-mobile-title">
-					{activeTab === "home" ? "概览" : activeTab === "posts" ? "文章写作" : activeTab === "moments" ? "朋友圈" : activeTab === "media" ? "R2 图床" : "站点设置"}
+					{activeTab === "home" ? "概览" : activeTab === "posts" ? "文章写作" : activeTab === "tags" ? "标签与分类" : activeTab === "moments" ? "朋友圈" : activeTab === "media" ? "R2 图床" : "站点设置"}
 				</span>
-				<button type="button" class="st-btn st-btn-sm st-btn-primary" onclick={newPost}>+ 写文章</button>
+				<button type="button" class="st-btn st-btn-sm st-btn-primary" onclick={() => newPost()}>+ 写文章</button>
 			</header>
 
 			<!-- ==================== TAB 1: 概览 ==================== -->
@@ -749,15 +1099,19 @@ const legacyLinks = [
 					<div class="st-hero-head">
 						<div>
 							<h1 class="st-h1">{greeting()}</h1>
-							<p class="st-sub">写文章、发朋友圈、传图全部直连 Cloudflare D1 + R2，0 秒生效。</p>
+							<p class="st-sub">全部文章（在线 + 仓库）、标签、朋友圈与 R2 图床都在这里一站管理，支持浏览器前进后退。</p>
 						</div>
-						<button type="button" class="st-btn st-btn-primary" onclick={newPost}>+ 写新文章</button>
+						<button type="button" class="st-btn st-btn-primary" onclick={() => newPost()}>+ 写新文章</button>
 					</div>
 
-					<div class="st-stats-grid">
+					<div class="st-stats-grid st-stats-4">
 						<button type="button" class="st-stat-card" onclick={() => switchTab("posts")}>
-							<span class="st-stat-num">{posts.length}</span>
-							<span class="st-stat-label">在线文章</span>
+							<span class="st-stat-num">{unifiedPosts.length}</span>
+							<span class="st-stat-label">全部文章</span>
+						</button>
+						<button type="button" class="st-stat-card" onclick={() => switchTab("tags")}>
+							<span class="st-stat-num">{tagStats.length}</span>
+							<span class="st-stat-label">个标签</span>
 						</button>
 						<button type="button" class="st-stat-card" onclick={() => switchTab("moments")}>
 							<span class="st-stat-num">{moments.length}</span>
@@ -765,7 +1119,7 @@ const legacyLinks = [
 						</button>
 						<button type="button" class="st-stat-card" onclick={() => switchTab("media")}>
 							<span class="st-stat-num">{images.length}</span>
-							<span class="st-stat-label">R2 图床图片</span>
+							<span class="st-stat-label">R2 图片</span>
 						</button>
 					</div>
 
@@ -778,7 +1132,7 @@ const legacyLinks = [
 							class="st-textarea"
 							rows="3"
 							bind:value={quickMomentText}
-							placeholder="想到什么先记下来，发布后立刻出现在首页「此刻 · 随记」和朋友圈…"
+							placeholder="想到什么先记下来，发布后立刻同步到首页「此刻 · 随记」和朋友圈…"
 							onkeydown={(e) => {
 								if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
 									e.preventDefault();
@@ -787,7 +1141,7 @@ const legacyLinks = [
 							}}
 						></textarea>
 						<div class="st-card-foot">
-							<button type="button" class="st-btn st-btn-ghost st-btn-sm" onclick={() => switchTab("moments")}>带图片发动态 →</button>
+							<button type="button" class="st-btn st-btn-ghost st-btn-sm" onclick={() => switchTab("moments")}>带图片 / 标签发动态 →</button>
 							<button type="button" class="st-btn st-btn-primary st-btn-sm" disabled={quickMomentSending || !quickMomentText.trim()} onclick={publishQuickMoment}>
 								{quickMomentSending ? "发布中…" : "发布动态"}
 							</button>
@@ -796,23 +1150,24 @@ const legacyLinks = [
 
 					<section class="st-card">
 						<div class="st-card-head">
-							<h2>最近在线文章</h2>
+							<h2>最近文章</h2>
 							<button type="button" class="st-link-btn" onclick={() => switchTab("posts")}>全部管理 →</button>
 						</div>
 						{#if loadingData}
 							<p class="st-empty">正在加载…</p>
-						{:else if posts.length === 0}
-							<p class="st-empty">还没有在线文章，点右上角「+ 写新文章」开始第一篇吧。</p>
+						{:else if unifiedPosts.length === 0}
+							<p class="st-empty">还没有文章，点右上角「+ 写新文章」开始吧。</p>
 						{:else}
 							<div class="st-list">
-								{#each posts.slice(0, 6) as p}
+								{#each unifiedPosts.slice(0, 8) as p}
 									<div class="st-list-row">
-										<button type="button" class="st-list-main" onclick={() => openPost(p)}>
+										<button type="button" class="st-list-main" onclick={() => openUnifiedPost(p)}>
+											<span class="st-src-badge" class:online={p.source === "d1"}>{p.source === "d1" ? "在线" : "仓库"}</span>
 											{#if p.draft}<span class="st-tag-draft">草稿</span>{/if}
 											<span class="st-list-title">{p.title}</span>
 										</button>
-										<span class="st-list-meta">{(p.published || "").slice(0, 10)}{p.category ? ` · ${p.category}` : ""}</span>
-										<a href={`/posts/${encodeURIComponent(p.slug)}/`} target="_blank" rel="noopener" class="st-link-btn">看前台</a>
+										<span class="st-list-meta">{p.published}{p.category ? ` · ${p.category}` : ""}</span>
+										<a href={`/posts/${p.slug}/`} target="_blank" rel="noopener" class="st-link-btn">看前台</a>
 									</div>
 								{/each}
 							</div>
@@ -823,31 +1178,39 @@ const legacyLinks = [
 			<!-- ==================== TAB 2: 文章写作工作台 ==================== -->
 			{:else if activeTab === "posts"}
 				<div class="st-editor-shell" class:list-hidden={!postListOpen}>
-					<!-- 左侧文章列表 -->
 					{#if postListOpen}
 						<aside class="st-post-list">
 							<div class="st-post-list-head">
-								<input type="search" class="st-input st-input-sm" bind:value={postSearch} placeholder="搜索文章…" />
-								<button type="button" class="st-btn st-btn-primary st-btn-sm" onclick={newPost}>+ 新建</button>
+								<input type="search" class="st-input st-input-sm" bind:value={postSearch} placeholder="搜标题或标签…" />
+								<button type="button" class="st-btn st-btn-primary st-btn-sm" onclick={() => newPost()}>+ 新建</button>
+							</div>
+							<div class="st-filter-tabs">
+								<button type="button" class:active={postSourceFilter === "all"} onclick={() => (postSourceFilter = "all")}>全部 ({unifiedPosts.length})</button>
+								<button type="button" class:active={postSourceFilter === "d1"} onclick={() => (postSourceFilter = "d1")}>在线 ({d1Posts.length})</button>
+								<button type="button" class:active={postSourceFilter === "repo"} onclick={() => (postSourceFilter = "repo")}>仓库 ({staticPosts.length})</button>
 							</div>
 							<div class="st-post-list-scroll">
 								{#if filteredPosts.length === 0}
-									<p class="st-empty">暂无在线文章</p>
+									<p class="st-empty">没有匹配的文章</p>
 								{:else}
 									{#each filteredPosts as p}
-										<div class="st-post-item" class:active={editOriginalSlug === p.slug}>
-											<button type="button" class="st-post-item-btn" onclick={() => openPost(p)}>
+										<div class="st-post-item" class:active={editOriginalKey === p.key}>
+											<button type="button" class="st-post-item-btn" onclick={() => openUnifiedPost(p)}>
 												<div class="st-post-item-title">
+													<span class="st-src-badge" class:online={p.source === "d1"}>{p.source === "d1" ? "在线" : "仓库"}</span>
 													{#if p.draft}<span class="st-tag-draft">草稿</span>{/if}
-													{p.title}
+													<span>{p.title}</span>
 												</div>
 												<div class="st-post-item-meta">
-													{(p.published || "").slice(0, 10)} · {p.category || "未分类"}
+													{p.published} · {p.category}
+													{#if p.tags.length > 0} · #{p.tags.slice(0, 2).join(" #")}{/if}
 												</div>
 											</button>
 											<div class="st-post-item-acts">
-												<a href={`/posts/${encodeURIComponent(p.slug)}/`} target="_blank" rel="noopener" title="查看前台">↗</a>
-												<button type="button" title="删除" onclick={() => removePost(p)}>×</button>
+												<a href={`/posts/${p.slug}/`} target="_blank" rel="noopener" title="查看前台">↗</a>
+												{#if p.source === "d1"}
+													<button type="button" title="删除" onclick={() => removeD1PostItem(p)}>×</button>
+												{/if}
 											</div>
 										</div>
 									{/each}
@@ -856,7 +1219,6 @@ const legacyLinks = [
 						</aside>
 					{/if}
 
-					<!-- 右侧沉浸式编辑画布 -->
 					<section
 						class="st-canvas"
 						ondragover={(e) => e.preventDefault()}
@@ -867,16 +1229,15 @@ const legacyLinks = [
 					>
 						<div class="st-canvas-bar">
 							<div class="st-canvas-bar-left">
-								<button
-									type="button"
-									class="st-btn st-btn-ghost st-btn-sm"
-									onclick={() => (postListOpen = !postListOpen)}
-									title="折叠/展开文章列表"
-								>
+								<button type="button" class="st-btn st-btn-ghost st-btn-sm" onclick={() => (postListOpen = !postListOpen)}>
 									{postListOpen ? "◧ 专注" : "◨ 列表"}
 								</button>
+								<span class="st-src-badge" class:online={editSource === "d1"}>
+									{editSource === "d1" ? "D1 秒发" : "仓库文章"}
+								</span>
 								<span class="st-meta-pill">{wordCount} 字 · 约 {readMinutes} 分钟</span>
-								{#if uploadingPostImg}<span class="st-meta-pill st-uploading">上传图片中…</span>{/if}
+								{#if postDirty}<span class="st-dirty-pill">● 未保存</span>{/if}
+								{#if uploadingPostImg || loadingRepoPost}<span class="st-meta-pill st-uploading">{loadingRepoPost ? "读取中…" : "传图中…"}</span>{/if}
 							</div>
 
 							<div class="st-canvas-bar-right">
@@ -886,17 +1247,16 @@ const legacyLinks = [
 									<button type="button" class:active={editorMode === "preview"} onclick={() => (editorMode = "preview")}>预览</button>
 								</div>
 								<button type="button" class="st-btn st-btn-ghost st-btn-sm" onclick={() => mdFileInputEl?.click()}>导入 .md</button>
-								<button type="button" class="st-btn st-btn-ghost st-btn-sm" onclick={() => (settingsDrawerOpen = true)}>发布设置</button>
-								{#if editOriginalSlug}
-									<a href={`/posts/${encodeURIComponent(editOriginalSlug)}/`} target="_blank" rel="noopener" class="st-btn st-btn-ghost st-btn-sm">看前台 ↗</a>
+								<button type="button" class="st-btn st-btn-ghost st-btn-sm" onclick={() => (settingsDrawerOpen = true)}>封面与高级</button>
+								{#if editSlug}
+									<a href={`/posts/${editSlug}/`} target="_blank" rel="noopener" class="st-btn st-btn-ghost st-btn-sm">看前台 ↗</a>
 								{/if}
-								<button type="button" class="st-btn st-btn-primary st-btn-sm" disabled={savingPost} onclick={publishPost}>
-									{savingPost ? "发布中…" : editDraft ? "保存草稿" : "发布文章"}
+								<button type="button" class="st-btn st-btn-primary st-btn-sm" disabled={savingPost || loadingRepoPost} onclick={publishPost}>
+									{savingPost ? "保存中…" : editSource === "repo" ? "保存到仓库" : editDraft ? "保存草稿" : "发布文章"}
 								</button>
 							</div>
 						</div>
 
-						<!-- 隐藏文件输入 -->
 						<input bind:this={mdFileInputEl} type="file" accept=".md,.mdx" class="st-hidden" onchange={(e) => {
 							const f = (e.currentTarget as HTMLInputElement).files;
 							if (f?.length) handleEditorFiles(f);
@@ -908,14 +1268,55 @@ const legacyLinks = [
 							(e.currentTarget as HTMLInputElement).value = "";
 						}} />
 
-						<!-- 标题 + 工具栏 -->
+						<!-- 标题 + 内联分类与标签直编区（无需开抽屉！） -->
 						<div class="st-title-wrap">
 							<input
 								type="text"
 								class="st-title-input"
 								bind:value={editTitle}
-								placeholder="无标题文章…"
+								oninput={() => (postDirty = true)}
+								placeholder="输入文章标题…"
 							/>
+
+							<!-- 分类 + 标签直编条 -->
+							<div class="st-inline-meta">
+								<div class="st-cat-picker">
+									<span class="st-inline-label">分类</span>
+									<select class="st-cat-select" bind:value={editCategory} onchange={() => (postDirty = true)}>
+										{#each allCategories as c}
+											<option value={c}>{c}</option>
+										{/each}
+									</select>
+								</div>
+
+								<div class="st-tag-editor">
+									<span class="st-inline-label">标签</span>
+									{#each editTags as t}
+										<span class="st-tag-chip">
+											#{t}
+											<button type="button" aria-label={`移除 ${t}`} onclick={() => removeTag(t)}>×</button>
+										</span>
+									{/each}
+									<input
+										type="text"
+										class="st-tag-input"
+										bind:value={newTagInput}
+										onkeydown={onTagKeydown}
+										onblur={() => { if (newTagInput.trim()) addTag(newTagInput); }}
+										placeholder="输入标签按回车…"
+									/>
+								</div>
+							</div>
+
+							{#if suggestedTags.length > 0}
+								<div class="st-suggest-tags">
+									<span class="st-inline-label">点选已有标签：</span>
+									{#each suggestedTags as st}
+										<button type="button" class="st-suggest-btn" onclick={() => addTag(st)}>+ {st}</button>
+									{/each}
+								</div>
+							{/if}
+
 							<div class="st-md-toolbar">
 								<button type="button" onclick={() => insertAtCursor("\n## ")} title="二级标题">H2</button>
 								<button type="button" onclick={() => insertAtCursor("\n### ")} title="三级标题">H3</button>
@@ -931,69 +1332,57 @@ const legacyLinks = [
 							</div>
 						</div>
 
-						<!-- 编辑 / 预览区 -->
 						<div class="st-pane-wrap" class:split={editorMode === "split"}>
 							{#if editorMode !== "preview"}
 								<textarea
 									bind:this={postTextareaEl}
 									class="st-md-editor"
 									bind:value={editContent}
+									oninput={() => (postDirty = true)}
 									onpaste={onEditorPaste}
-									placeholder="开始写作… 支持直接拖入或 Ctrl+V 粘贴图片（自动压 WebP 秒传 R2），按 Ctrl+S 立即发布。"
+									placeholder="开始写作… 支持拖入或 Ctrl+V 贴图（自动压 WebP 秒传 R2），按 Ctrl+S 立即保存。"
 								></textarea>
 							{/if}
 							{#if editorMode !== "write"}
-								<div class="st-md-preview">
-									{@html previewHtml}
-								</div>
+								<div class="st-md-preview">{@html previewHtml}</div>
 							{/if}
 						</div>
 					</section>
 				</div>
 
-				<!-- 右侧发布设置抽屉 -->
 				{#if settingsDrawerOpen}
 					<button type="button" class="st-mask" aria-label="关闭设置" onclick={() => (settingsDrawerOpen = false)}></button>
 					<aside class="st-drawer">
 						<div class="st-drawer-head">
-							<h3>发布设置</h3>
+							<h3>封面与高级设置</h3>
 							<button type="button" class="st-icon-btn" onclick={() => (settingsDrawerOpen = false)}>×</button>
 						</div>
 						<div class="st-drawer-body">
 							<label class="st-field">
 								<span>访问路径（Slug）</span>
-								<input type="text" class="st-input" bind:value={editSlug} placeholder="留空自动按标题生成" />
+								<input type="text" class="st-input" bind:value={editSlug} disabled={editSource === "repo"} oninput={() => (postDirty = true)} placeholder="留空自动按标题生成" />
 							</label>
-							<div class="st-field">
-								<span>分类</span>
-								<input type="text" class="st-input" bind:value={editCategory} placeholder="生活" />
-								<div class="st-chips">
-									{#each ["生活", "技术", "读书", "音乐", "随笔"] as c}
-										<button type="button" class:active={editCategory === c} onclick={() => (editCategory = c)}>{c}</button>
-									{/each}
-								</div>
-							</div>
 							<label class="st-field">
-								<span>标签（逗号或空格分隔）</span>
-								<input type="text" class="st-input" bind:value={editTagsStr} placeholder="日常, 随笔" />
+								<span>自定义分类</span>
+								<input type="text" class="st-input" bind:value={editCategory} oninput={() => (postDirty = true)} placeholder="生活" />
 							</label>
 							<label class="st-field">
 								<span>发布日期</span>
-								<input type="date" class="st-input" bind:value={editPublished} />
+								<input type="date" class="st-input" bind:value={editPublished} onchange={() => (postDirty = true)} />
 							</label>
 							<label class="st-field">
-								<span>摘要（留空自动截取正文）</span>
-								<textarea class="st-textarea" rows="3" bind:value={editDescription} placeholder="一句话介绍这篇文章…"></textarea>
+								<span>文章摘要（留空自动截取）</span>
+								<textarea class="st-textarea" rows="3" bind:value={editDescription} oninput={() => (postDirty = true)} placeholder="一句话介绍这篇文章…"></textarea>
 							</label>
 							<div class="st-field">
 								<span>封面图</span>
 								{#if editImage}
 									<div class="st-cover-preview">
 										<img src={editImage} alt="封面预览" />
-										<button type="button" onclick={() => (editImage = "")}>移除</button>
+										<button type="button" onclick={() => { editImage = ""; postDirty = true; }}>移除</button>
 									</div>
 								{/if}
-								<input type="text" class="st-input" bind:value={editImage} placeholder="/api/d1/img/..." />
+								<input type="text" class="st-input" bind:value={editImage} oninput={() => (postDirty = true)} placeholder="/api/d1/img/..." />
 								<div class="st-row-gap">
 									<button type="button" class="st-btn st-btn-ghost st-btn-sm" onclick={() => coverImgInputEl?.click()}>上传封面</button>
 									<button type="button" class="st-btn st-btn-ghost st-btn-sm" onclick={() => (pickerTarget = "cover")}>从 R2 选图</button>
@@ -1005,25 +1394,99 @@ const legacyLinks = [
 							</div>
 							<label class="st-switch-row">
 								<span>存为草稿（不公开显示）</span>
-								<input type="checkbox" bind:checked={editDraft} />
+								<input type="checkbox" bind:checked={editDraft} onchange={() => (postDirty = true)} />
 							</label>
 						</div>
 						<div class="st-drawer-foot">
 							<button type="button" class="st-btn st-btn-primary st-w-full" disabled={savingPost} onclick={() => { settingsDrawerOpen = false; publishPost(); }}>
-								{editDraft ? "保存草稿" : "立即发布"}
+								{editSource === "repo" ? "保存到仓库" : editDraft ? "保存草稿" : "立即发布"}
 							</button>
 						</div>
 					</aside>
 				{/if}
 
-			<!-- ==================== TAB 3: 朋友圈 ==================== -->
+			<!-- ==================== TAB 3: 标签与分类管理 ==================== -->
+			{:else if activeTab === "tags"}
+				<div class="st-page st-narrow">
+					<div class="st-hero-head">
+						<div>
+							<h1 class="st-h1">标签与分类</h1>
+							<p class="st-sub">点任意标签即可查看关联文章、批量改名或一键移除；点文章直接进入编辑。</p>
+						</div>
+					</div>
+
+					<section class="st-card">
+						<div class="st-card-head">
+							<h2>全部标签（{tagStats.length}）</h2>
+						</div>
+						{#if tagStats.length === 0}
+							<p class="st-empty">还没有标签。</p>
+						{:else}
+							<div class="st-tag-cloud">
+								{#each tagStats as item}
+									<button
+										type="button"
+										class="st-tag-pill"
+										class:active={selectedTag === item.tag}
+										onclick={() => {
+											selectedTag = item.tag;
+											renameTagValue = item.tag;
+										}}
+									>
+										<span>#{item.tag}</span>
+										<em>{item.count}</em>
+									</button>
+								{/each}
+							</div>
+						{/if}
+					</section>
+
+					{#if selectedTag}
+						{@const curTagObj = tagStats.find((x) => x.tag === selectedTag)}
+						{#if curTagObj}
+							<section class="st-card">
+								<div class="st-card-head">
+									<h2>管理标签「#{curTagObj.tag}」</h2>
+									<span class="st-hint">共 {curTagObj.count} 篇文章（在线 {curTagObj.d1Count} 篇）</span>
+								</div>
+								<div class="st-row-gap" style="margin-bottom: 1rem;">
+									<input type="text" class="st-input st-input-sm" style="max-width: 14rem;" bind:value={renameTagValue} placeholder="输入新标签名" />
+									<button type="button" class="st-btn st-btn-primary st-btn-sm" disabled={tagBatchBusy || !renameTagValue.trim() || renameTagValue.trim() === curTagObj.tag} onclick={() => batchRenameTag(curTagObj.tag)}>
+										批量重命名
+									</button>
+									<button type="button" class="st-btn st-btn-sm st-foot-danger" disabled={tagBatchBusy} onclick={() => batchDeleteTag(curTagObj.tag)}>
+										从在线文章移除
+									</button>
+								</div>
+
+								<div class="st-list">
+									{#each curTagObj.posts as p}
+										<div class="st-list-row">
+											<button type="button" class="st-list-main" onclick={() => openUnifiedPost(p)}>
+												<span class="st-src-badge" class:online={p.source === "d1"}>{p.source === "d1" ? "在线" : "仓库"}</span>
+												<span class="st-list-title">{p.title}</span>
+											</button>
+											<span class="st-list-meta">{p.published}</span>
+											<button type="button" class="st-link-btn" onclick={() => openUnifiedPost(p)}>去编辑 →</button>
+										</div>
+									{/each}
+								</div>
+							</section>
+						{/if}
+					{/if}
+				</div>
+
+			<!-- ==================== TAB 4: 朋友圈 ==================== -->
 			{:else if activeTab === "moments"}
 				<div class="st-page st-narrow">
 					<div class="st-hero-head">
 						<div>
-							<h1 class="st-h1">朋友圈动态</h1>
-							<p class="st-sub">配图自动压 WebP 存进 Cloudflare R2，发完 0 秒上线。</p>
+							<h1 class="st-h1">{editMomentId ? "编辑动态" : "朋友圈动态"}</h1>
+							<p class="st-sub">配图自动压 WebP 存进 Cloudflare R2，发完 0 秒上线，支持随时编辑与删除。</p>
 						</div>
+						{#if editMomentId}
+							<button type="button" class="st-btn st-btn-sm" onclick={cancelEditMoment}>取消编辑</button>
+						{/if}
 					</div>
 
 					<section
@@ -1065,19 +1528,42 @@ const legacyLinks = [
 							</div>
 						{/if}
 
+						<div class="st-inline-meta" style="margin-top: 0.65rem;">
+							<div class="st-tag-editor">
+								<span class="st-inline-label">标签</span>
+								{#each momentTags as t}
+									<span class="st-tag-chip">
+										#{t}
+										<button type="button" onclick={() => (momentTags = momentTags.filter((x) => x !== t))}>×</button>
+									</span>
+								{/each}
+								<input
+									type="text"
+									class="st-tag-input"
+									bind:value={momentTagInput}
+									onkeydown={(e) => {
+										if (e.key === "Enter" || e.key === "," || e.key === "，") {
+											e.preventDefault();
+											addMomentTag(momentTagInput);
+										}
+									}}
+									placeholder="输入标签按回车…"
+								/>
+							</div>
+						</div>
+
 						<div class="st-moment-bar">
 							<div class="st-row-gap">
 								<button type="button" class="st-btn st-btn-ghost st-btn-sm" disabled={uploadingMomentImg} onclick={() => momentImgInputEl?.click()}>
 									{uploadingMomentImg ? "上传中…" : "+ 配图"}
 								</button>
-								<input type="text" class="st-input st-input-sm" style="width: 10rem;" bind:value={momentTagsStr} placeholder="标签（可选）" />
 								<label class="st-inline-check">
 									<input type="checkbox" bind:checked={momentPinned} />
 									<span>置顶</span>
 								</label>
 							</div>
 							<button type="button" class="st-btn st-btn-primary st-btn-sm" disabled={savingMoment} onclick={publishMoment}>
-								{savingMoment ? "发布中…" : "发布动态"}
+								{savingMoment ? "保存中…" : editMomentId ? "保存修改" : "发布动态"}
 							</button>
 						</div>
 						<input bind:this={momentImgInputEl} type="file" accept="image/*" multiple class="st-hidden" onchange={(e) => {
@@ -1103,7 +1589,10 @@ const legacyLinks = [
 												{#if m.pinned}<span class="st-tag-pin">置顶</span>{/if}
 												{(m.published || "").slice(0, 16).replace("T", " ")}
 											</span>
-											<button type="button" class="st-link-danger" onclick={() => removeMoment(m)}>删除</button>
+											<div class="st-row-gap">
+												<button type="button" class="st-link-btn" onclick={() => startEditMoment(m)}>编辑</button>
+												<button type="button" class="st-link-danger" onclick={() => removeMoment(m)}>删除</button>
+											</div>
 										</div>
 										<p class="st-moment-text">{m.content}</p>
 										{#if m.images?.length}
@@ -1125,7 +1614,7 @@ const legacyLinks = [
 					</section>
 				</div>
 
-			<!-- ==================== TAB 4: R2 图床 ==================== -->
+			<!-- ==================== TAB 5: R2 图床 ==================== -->
 			{:else if activeTab === "media"}
 				<div
 					class="st-page"
@@ -1141,7 +1630,7 @@ const legacyLinks = [
 					<div class="st-hero-head">
 						<div>
 							<h1 class="st-h1">Cloudflare R2 图床</h1>
-							<p class="st-sub">拖入图片或点上传，自动压 WebP 秒存 `wwppl-media`（10 GB 免费 + 0 流量费）。</p>
+							<p class="st-sub">拖入图片或点上传，自动压 WebP 秒存 wwppl-media（10 GB 免费 + 0 流量费）。</p>
 						</div>
 						<div class="st-row-gap">
 							<input type="search" class="st-input st-input-sm" style="width: 12rem;" bind:value={mediaSearch} placeholder="按文件名搜索…" />
@@ -1157,9 +1646,7 @@ const legacyLinks = [
 					}} />
 
 					{#if filteredImages.length === 0}
-						<div class="st-card st-empty-box">
-							<p>图床里还没有图片，直接把图片拖到这里即可上传。</p>
-						</div>
+						<div class="st-card st-empty-box"><p>图床里还没有图片，直接把图片拖到这里即可上传。</p></div>
 					{:else}
 						<div class="st-media-grid">
 							{#each filteredImages as img}
@@ -1182,7 +1669,7 @@ const legacyLinks = [
 					{/if}
 				</div>
 
-			<!-- ==================== TAB 5: 站点设置 ==================== -->
+			<!-- ==================== TAB 6: 站点设置 ==================== -->
 			{:else if activeTab === "settings"}
 				<div class="st-page st-narrow">
 					<div class="st-hero-head">
@@ -1270,7 +1757,6 @@ const legacyLinks = [
 	</div>
 {/if}
 
-<!-- R2 选图弹窗 -->
 {#if pickerTarget !== "none"}
 	<button type="button" class="st-mask" aria-label="关闭选图" onclick={() => (pickerTarget = "none")}></button>
 	<div class="st-modal">
@@ -1285,7 +1771,7 @@ const legacyLinks = [
 				<div class="st-picker-grid">
 					{#each images as img}
 						<button type="button" class="st-picker-item" onclick={() => {
-							if (pickerTarget === "cover") editImage = img.url;
+							if (pickerTarget === "cover") { editImage = img.url; postDirty = true; }
 							else insertAtCursor(`\n![${img.name || "image"}](${img.url})\n`);
 							pickerTarget = "none";
 							notify("已插入图片");
@@ -1299,7 +1785,6 @@ const legacyLinks = [
 	</div>
 {/if}
 
-<!-- 大图预览弹窗 -->
 {#if lightboxImg}
 	<button type="button" class="st-mask" aria-label="关闭预览" onclick={() => (lightboxImg = null)}></button>
 	<div class="st-lightbox">
@@ -1314,7 +1799,6 @@ const legacyLinks = [
 	</div>
 {/if}
 
-<!-- Toast 通知 -->
 <div class="st-toasts" aria-live="polite">
 	{#each toasts as t (t.id)}
 		<div class="st-toast" class:err={t.kind === "err"} class:info={t.kind === "info"}>{t.text}</div>
@@ -1366,7 +1850,6 @@ const legacyLinks = [
 	}
 	@keyframes spin { to { transform: rotate(360deg); } }
 
-	/* Login */
 	.st-login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 1.5rem; }
 	.st-login-card {
 		width: 100%; max-width: 360px; background: var(--st-surface);
@@ -1382,7 +1865,6 @@ const legacyLinks = [
 	.st-login-back { text-align: center; font-size: 0.8rem; color: var(--st-text-3); text-decoration: none; margin-top: 0.25rem; }
 	.st-login-back:hover { color: var(--st-accent); }
 
-	/* App Shell */
 	.st-shell { display: grid; grid-template-columns: 224px minmax(0, 1fr); min-height: 100vh; }
 	.st-rail {
 		position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column;
@@ -1433,9 +1915,7 @@ const legacyLinks = [
 	}
 	.st-nav-legacy-item:hover { background: var(--st-surface-2); color: var(--st-text); }
 
-	.st-rail-foot {
-		display: flex; gap: 0.35rem; padding-top: 0.75rem; border-top: 1px solid var(--st-border);
-	}
+	.st-rail-foot { display: flex; gap: 0.35rem; padding-top: 0.75rem; border-top: 1px solid var(--st-border); }
 	.st-foot-btn {
 		flex: 1; padding: 0.4rem 0.35rem; border-radius: 8px; border: 1px solid var(--st-border);
 		background: transparent; color: var(--st-text-2); font-size: 0.75rem;
@@ -1447,9 +1927,8 @@ const legacyLinks = [
 	.st-main { min-width: 0; display: flex; flex-direction: column; }
 	.st-mobile-bar { display: none; }
 
-	/* Pages & Cards */
 	.st-page { padding: 1.75rem 2rem 3rem; width: 100%; max-width: 1120px; margin: 0 auto; box-sizing: border-box; }
-	.st-narrow { max-width: 820px; }
+	.st-narrow { max-width: 860px; }
 	.st-hero-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
 	.st-h1 { margin: 0; font-size: 1.45rem; font-weight: 700; letter-spacing: -0.01em; }
 	.st-sub { margin: 0.3rem 0 0; font-size: 0.85rem; color: var(--st-text-3); }
@@ -1466,16 +1945,17 @@ const legacyLinks = [
 	.st-empty-box { padding: 3rem 1.5rem; text-align: center; color: var(--st-text-3); }
 
 	.st-stats-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+	.st-stats-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+	@media (max-width: 640px) { .st-stats-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 	.st-stat-card {
 		background: var(--st-surface); border: 1px solid var(--st-border); border-radius: 14px;
-		padding: 1.1rem 1.25rem; display: flex; flex-direction: column; align-items: flex-start;
+		padding: 1rem 1.15rem; display: flex; flex-direction: column; align-items: flex-start;
 		cursor: pointer; transition: border-color 0.15s, transform 0.15s; color: inherit;
 	}
 	.st-stat-card:hover { border-color: var(--st-accent); transform: translateY(-1px); }
-	.st-stat-num { font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-	.st-stat-label { font-size: 0.78rem; color: var(--st-text-3); margin-top: 0.2rem; }
+	.st-stat-num { font-size: 1.55rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+	.st-stat-label { font-size: 0.76rem; color: var(--st-text-3); margin-top: 0.15rem; }
 
-	/* List */
 	.st-list { display: flex; flex-direction: column; }
 	.st-list-row {
 		display: flex; align-items: center; gap: 0.75rem; padding: 0.65rem 0.5rem;
@@ -1489,10 +1969,16 @@ const legacyLinks = [
 	}
 	.st-list-title { font-size: 0.9rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.st-list-meta { font-size: 0.75rem; color: var(--st-text-3); white-space: nowrap; }
+	.st-src-badge {
+		flex: none; font-size: 0.66rem; padding: 0.1rem 0.4rem; border-radius: 5px; font-weight: 600;
+		background: var(--st-surface-2); color: var(--st-text-3);
+	}
+	.st-src-badge.online { background: color-mix(in oklab, var(--st-ok) 15%, transparent); color: var(--st-ok); }
 	.st-tag-draft, .st-tag-pin {
 		font-size: 0.68rem; padding: 0.1rem 0.4rem; border-radius: 5px;
 		background: var(--st-accent-soft); color: var(--st-accent); font-weight: 600;
 	}
+	.st-dirty-pill { font-size: 0.74rem; color: #d97706; font-weight: 600; }
 
 	/* Controls */
 	.st-btn {
@@ -1525,14 +2011,12 @@ const legacyLinks = [
 		transition: border-color 0.15s, box-shadow 0.15s;
 	}
 	.st-input:focus, .st-textarea:focus {
-		outline: none; border-color: var(--st-accent);
-		box-shadow: 0 0 0 3px var(--st-accent-soft);
+		outline: none; border-color: var(--st-accent); box-shadow: 0 0 0 3px var(--st-accent-soft);
 	}
 	.st-input-sm { height: 30px; padding: 0 0.6rem; font-size: 0.8rem; border-radius: 7px; }
 	.st-textarea { resize: vertical; line-height: 1.6; }
 	.st-row-gap { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 
-	/* Segmented Control */
 	.st-seg {
 		display: inline-flex; padding: 2px; border-radius: 8px;
 		background: var(--st-surface-2); border: 1px solid var(--st-border);
@@ -1543,28 +2027,37 @@ const legacyLinks = [
 	}
 	.st-seg button.active { background: var(--st-surface); color: var(--st-text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
 
-	/* Posts Editor Workspace */
-	.st-editor-shell { display: grid; grid-template-columns: 268px minmax(0, 1fr); height: 100vh; overflow: hidden; }
+	/* Posts Workspace */
+	.st-editor-shell { display: grid; grid-template-columns: 280px minmax(0, 1fr); height: 100vh; overflow: hidden; }
 	.st-editor-shell.list-hidden { grid-template-columns: minmax(0, 1fr); }
 	.st-post-list {
 		display: flex; flex-direction: column; border-right: 1px solid var(--st-border);
 		background: var(--st-surface); height: 100vh; overflow: hidden;
 	}
-	.st-post-list-head { display: flex; gap: 0.4rem; padding: 0.75rem; border-bottom: 1px solid var(--st-border); }
-	.st-post-list-scroll { flex: 1; overflow-y: auto; padding: 0.4rem; }
-	.st-post-item {
-		display: flex; align-items: center; border-radius: 9px; margin-bottom: 0.2rem;
-		transition: background 0.12s;
+	.st-post-list-head { display: flex; gap: 0.4rem; padding: 0.7rem 0.75rem 0.5rem; }
+	.st-filter-tabs {
+		display: flex; gap: 0.25rem; padding: 0 0.75rem 0.55rem; border-bottom: 1px solid var(--st-border);
 	}
+	.st-filter-tabs button {
+		flex: 1; padding: 0.25rem 0.35rem; font-size: 0.72rem; border: none; border-radius: 6px;
+		background: transparent; color: var(--st-text-3); cursor: pointer;
+	}
+	.st-filter-tabs button.active { background: var(--st-surface-2); color: var(--st-text); font-weight: 600; }
+	.st-post-list-scroll { flex: 1; overflow-y: auto; padding: 0.4rem; }
+	.st-post-item { display: flex; align-items: center; border-radius: 9px; margin-bottom: 0.2rem; transition: background 0.12s; }
 	.st-post-item:hover { background: var(--st-surface-2); }
 	.st-post-item.active { background: var(--st-accent-soft); }
 	.st-post-item-btn {
-		flex: 1; min-width: 0; background: none; border: none; padding: 0.6rem 0.65rem;
+		flex: 1; min-width: 0; background: none; border: none; padding: 0.55rem 0.6rem;
 		text-align: left; cursor: pointer; color: inherit;
 	}
-	.st-post-item-title { font-size: 0.85rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-	.st-post-item-meta { font-size: 0.72rem; color: var(--st-text-3); margin-top: 0.2rem; }
-	.st-post-item-acts { display: flex; gap: 0.15rem; padding-right: 0.4rem; opacity: 0; transition: opacity 0.12s; }
+	.st-post-item-title {
+		display: flex; align-items: center; gap: 0.35rem;
+		font-size: 0.84rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+	}
+	.st-post-item-title span:last-child { overflow: hidden; text-overflow: ellipsis; }
+	.st-post-item-meta { font-size: 0.71rem; color: var(--st-text-3); margin-top: 0.2rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.st-post-item-acts { display: flex; gap: 0.15rem; padding-right: 0.35rem; opacity: 0; transition: opacity 0.12s; }
 	.st-post-item:hover .st-post-item-acts { opacity: 1; }
 	.st-post-item-acts a, .st-post-item-acts button {
 		width: 24px; height: 24px; border: none; background: transparent; border-radius: 5px;
@@ -1575,18 +2068,49 @@ const legacyLinks = [
 	.st-canvas { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: var(--st-surface); }
 	.st-canvas-bar {
 		display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;
-		padding: 0.6rem 1.25rem; border-bottom: 1px solid var(--st-border); background: var(--st-surface);
+		padding: 0.55rem 1.25rem; border-bottom: 1px solid var(--st-border); background: var(--st-surface);
 	}
 	.st-canvas-bar-left, .st-canvas-bar-right { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
 	.st-meta-pill { font-size: 0.75rem; color: var(--st-text-3); }
 	.st-uploading { color: var(--st-accent); font-weight: 600; }
 
-	.st-title-wrap { padding: 1.25rem 2rem 0.75rem; border-bottom: 1px solid var(--st-border); }
+	/* Title + Inline Tag/Category Bar */
+	.st-title-wrap { padding: 1.1rem 2rem 0.65rem; border-bottom: 1px solid var(--st-border); }
 	.st-title-input {
 		width: 100%; border: none; background: transparent; color: var(--st-text);
-		font-size: 1.65rem; font-weight: 700; outline: none; margin-bottom: 0.65rem;
+		font-size: 1.6rem; font-weight: 700; outline: none; margin-bottom: 0.6rem;
 	}
-	.st-md-toolbar { display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; }
+	.st-inline-meta { display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap; margin-bottom: 0.45rem; }
+	.st-inline-label { font-size: 0.73rem; color: var(--st-text-3); font-weight: 600; flex: none; }
+	.st-cat-picker { display: inline-flex; align-items: center; gap: 0.4rem; }
+	.st-cat-select {
+		height: 26px; padding: 0 0.5rem; border-radius: 7px; border: 1px solid var(--st-border);
+		background: var(--st-bg); color: var(--st-text); font-size: 0.78rem; cursor: pointer;
+	}
+	.st-tag-editor {
+		display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; flex: 1; min-width: 180px;
+	}
+	.st-tag-chip {
+		display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.15rem 0.5rem;
+		border-radius: 6px; background: var(--st-accent-soft); color: var(--st-accent);
+		font-size: 0.76rem; font-weight: 600;
+	}
+	.st-tag-chip button {
+		border: none; background: none; color: inherit; cursor: pointer; padding: 0; font-size: 0.9rem; line-height: 1; opacity: 0.7;
+	}
+	.st-tag-chip button:hover { opacity: 1; }
+	.st-tag-input {
+		border: none; background: transparent; color: var(--st-text); font-size: 0.78rem;
+		outline: none; min-width: 7rem; flex: 1; padding: 0.2rem 0.25rem;
+	}
+	.st-suggest-tags { display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem; margin-bottom: 0.55rem; }
+	.st-suggest-btn {
+		padding: 0.1rem 0.45rem; border-radius: 6px; border: 1px dashed var(--st-border);
+		background: transparent; color: var(--st-text-3); font-size: 0.72rem; cursor: pointer;
+	}
+	.st-suggest-btn:hover { border-color: var(--st-accent); color: var(--st-accent); }
+
+	.st-md-toolbar { display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; padding-top: 0.35rem; border-top: 1px dashed var(--st-border); }
 	.st-md-toolbar button {
 		height: 26px; padding: 0 0.5rem; border: none; background: transparent; border-radius: 6px;
 		color: var(--st-text-2); font-size: 0.78rem; cursor: pointer;
@@ -1603,9 +2127,7 @@ const legacyLinks = [
 		font-size: 0.92rem; line-height: 1.8; overflow-y: auto;
 	}
 	.st-pane-wrap.split .st-md-editor { border-right: 1px solid var(--st-border); }
-	.st-md-preview {
-		padding: 1.25rem 2rem 4rem; overflow-y: auto; line-height: 1.8; font-size: 0.95rem;
-	}
+	.st-md-preview { padding: 1.25rem 2rem 4rem; overflow-y: auto; line-height: 1.8; font-size: 0.95rem; }
 	.st-md-preview :global(h1), .st-md-preview :global(h2), .st-md-preview :global(h3) { margin: 1.25rem 0 0.5rem; font-weight: 700; }
 	.st-md-preview :global(p) { margin: 0.65rem 0; }
 	.st-md-preview :global(blockquote) { margin: 0.75rem 0; padding: 0.25rem 0.9rem; border-left: 3px solid var(--st-accent); color: var(--st-text-2); }
@@ -1615,13 +2137,24 @@ const legacyLinks = [
 	.st-md-preview :global(.md-img) { max-width: 100%; border-radius: 10px; margin: 0.5rem 0; }
 	.st-md-preview :global(.md-empty) { color: var(--st-text-3); }
 
+	/* Tag Cloud */
+	.st-tag-cloud { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+	.st-tag-pill {
+		display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.4rem 0.75rem;
+		border-radius: 9px; border: 1px solid var(--st-border); background: var(--st-bg);
+		color: var(--st-text); font-size: 0.84rem; cursor: pointer; transition: all 0.12s;
+	}
+	.st-tag-pill em { font-style: normal; font-size: 0.72rem; color: var(--st-text-3); }
+	.st-tag-pill:hover, .st-tag-pill.active {
+		border-color: var(--st-accent); background: var(--st-accent-soft); color: var(--st-accent); font-weight: 600;
+	}
+
 	/* Drawer & Modals */
 	.st-mask { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.38); border: none; z-index: 60; cursor: pointer; }
 	.st-drawer {
 		position: fixed; top: 0; right: 0; bottom: 0; width: min(380px, 92vw);
 		background: var(--st-surface); border-left: 1px solid var(--st-border);
-		z-index: 70; display: flex; flex-direction: column;
-		box-shadow: -8px 0 30px rgba(0, 0, 0, 0.12);
+		z-index: 70; display: flex; flex-direction: column; box-shadow: -8px 0 30px rgba(0, 0, 0, 0.12);
 	}
 	.st-drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem; border-bottom: 1px solid var(--st-border); }
 	.st-drawer-head h3 { margin: 0; font-size: 0.95rem; font-weight: 700; }
@@ -1666,10 +2199,7 @@ const legacyLinks = [
 
 	.st-page.drag-over { outline: 2px dashed var(--st-accent); outline-offset: -8px; }
 	.st-media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 0.85rem; }
-	.st-media-card {
-		background: var(--st-surface); border: 1px solid var(--st-border);
-		border-radius: 12px; overflow: hidden; display: flex; flex-direction: column;
-	}
+	.st-media-card { background: var(--st-surface); border: 1px solid var(--st-border); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
 	.st-media-thumb { aspect-ratio: 4/3; border: none; padding: 0; background: var(--st-surface-2); cursor: zoom-in; overflow: hidden; }
 	.st-media-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.2s; }
 	.st-media-card:hover .st-media-thumb img { transform: scale(1.04); }
@@ -1684,7 +2214,6 @@ const legacyLinks = [
 	.st-media-acts button:hover { border-color: var(--st-accent); color: var(--st-accent); }
 	.st-media-acts button.danger:hover { border-color: var(--st-danger); color: var(--st-danger); }
 
-	/* Modal & Lightbox */
 	.st-modal {
 		position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
 		width: min(620px, 92vw); max-height: 80vh; background: var(--st-surface);
@@ -1703,7 +2232,6 @@ const legacyLinks = [
 	.st-lightbox img { max-width: 88vw; max-height: 76vh; object-fit: contain; display: block; background: #000; }
 	.st-lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.7rem 1rem; font-size: 0.82rem; }
 
-	/* Toasts */
 	.st-toasts { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 90; display: flex; flex-direction: column; gap: 0.5rem; }
 	.st-toast {
 		padding: 0.6rem 1rem; border-radius: 10px; font-size: 0.82rem; font-weight: 500;

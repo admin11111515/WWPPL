@@ -1847,12 +1847,16 @@ function disableAnimation() {
         }
       }
 
-      // 仅切换顶部偏移；组件间距由容器常驻 gap-4 保持
-      const nextTopClass: "top-0" | "top-4" =
-        hasVisibleTop || isScrolled ? "top-4" : "top-0";
+      // 固定顶栏高 4.5rem（h-18），吸顶侧栏统一留出 top-22（5.5rem）呼吸间距，避免被导航栏遮挡
+      const isStickyNav = document.body.classList.contains("sticky-navbar");
+      const nextTopClass: "top-0" | "top-4" | "top-22" = isStickyNav
+        ? "top-22"
+        : hasVisibleTop || isScrolled
+          ? "top-4"
+          : "top-0";
 
       if (sidebarStickyState[side].topClass !== nextTopClass) {
-        sticky.classList.remove(sidebarStickyState[side].topClass);
+        sticky.classList.remove("top-0", "top-4", "top-22");
         sticky.classList.add(nextTopClass);
         sidebarStickyState[side].topClass = nextTopClass;
       }
