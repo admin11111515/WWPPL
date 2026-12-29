@@ -49,16 +49,13 @@ const pages = [
 		requiresFrontmatter: true,
 	},
 	{
-		file: "friends.mdx",
+		file: "friendsPage.json",
+		fullPath: "src/data/friendsPage.json",
 		label: "友情链接",
 		live: "/friends/",
-		summary: "这份里带着排版代码，改字就好。",
-		note: "页面上看到的文字直接改，但有两处别动：顶部 <code>import</code> 那几行、以及成对出现的花括号 <code>{ }</code> 和 <code>&lt;div&gt;</code>&nbsp;<code>&lt;/div&gt;</code>。它们管的是排版，删掉页面就乱了。保存前会替你核对一遍，对不上不会写进去。",
-		code: true,
-		mustContain: ["export const site", "export const notes"],
-		checkBraces: true,
-		checkTags: true,
-		requiresFrontmatter: true,
+		summary: "可视化编辑友链申请步骤、联系邮箱与注意事项。",
+		note: "这里直接以可视化表单编辑友链页的申请流程、联系邮箱和注意事项，不再需要碰任何排版源码。点「保存并生效」后约 1–2 分钟全站生效。",
+		visual: "friends",
 	},
 ];
 ---
@@ -217,6 +214,47 @@ const pages = [
       white-space: nowrap;
     }
     .dirty-hint.dirty { color: var(--danger); }
+
+    /* ===== 友链可视化表单 ===== */
+    .fv-wrap { display: flex; flex-direction: column; gap: 1rem; }
+    .fv-wrap.hidden { display: none; }
+    .fv-sec {
+      padding: 1rem;
+      border: 1px solid var(--line-soft);
+      border-radius: var(--radius-lg);
+      background: var(--card-bg-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+    .fv-sec-title {
+      font-size: 0.8125rem;
+      font-weight: 700;
+      color: var(--text-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .fv-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 2fr;
+      gap: 0.5rem;
+    }
+    @media (max-width: 640px) { .fv-grid-2 { grid-template-columns: 1fr; } }
+    .fv-note-row {
+      display: grid;
+      grid-template-columns: 140px 1fr auto;
+      gap: 0.5rem;
+      align-items: center;
+    }
+    @media (max-width: 640px) { .fv-note-row { grid-template-columns: 1fr; } }
+    .fv-label {
+      display: block;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-3);
+      margin-bottom: 0.25rem;
+    }
   </style>
 </head>
 <body class={adminBodyClass}>
@@ -288,6 +326,59 @@ const pages = [
                   <span class="editor-hint" id="count-hint"></span>
                   <span class="editor-hint" id="position-hint"></span>
                 </div>
+              </div>
+            </div>
+
+            {/* 友链页可视化编辑器（选中「友情链接」时替代源码文本框显示） */}
+            <div class="fv-wrap hidden" id="friends-visual">
+              <div class="fv-sec">
+                <div class="fv-sec-title"><span>基本设置</span></div>
+                <div>
+                  <label class="fv-label" for="fv-email">申请友链联系邮箱（留空则隐藏邮箱）</label>
+                  <input type="text" id="fv-email" class="input-single" placeholder="3057067320@qq.com" />
+                </div>
+              </div>
+
+              <div class="fv-sec">
+                <div class="fv-sec-title"><span>申请流程三步文案</span></div>
+                <div class="fv-grid-2">
+                  <div>
+                    <label class="fv-label" for="fv-s1t">第 1 步标题</label>
+                    <input type="text" id="fv-s1t" class="input-single" />
+                  </div>
+                  <div>
+                    <label class="fv-label" for="fv-s1d">第 1 步说明</label>
+                    <input type="text" id="fv-s1d" class="input-single" />
+                  </div>
+                </div>
+                <div class="fv-grid-2">
+                  <div>
+                    <label class="fv-label" for="fv-s2t">第 2 步标题</label>
+                    <input type="text" id="fv-s2t" class="input-single" />
+                  </div>
+                  <div>
+                    <label class="fv-label" for="fv-s2d">第 2 步说明</label>
+                    <input type="text" id="fv-s2d" class="input-single" />
+                  </div>
+                </div>
+                <div class="fv-grid-2">
+                  <div>
+                    <label class="fv-label" for="fv-s3t">第 3 步标题</label>
+                    <input type="text" id="fv-s3t" class="input-single" />
+                  </div>
+                  <div>
+                    <label class="fv-label" for="fv-s3d">第 3 步说明</label>
+                    <input type="text" id="fv-s3d" class="input-single" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="fv-sec">
+                <div class="fv-sec-title">
+                  <span>注意事项列表</span>
+                  <button type="button" class="btn btn-sm" id="fv-add-note">+ 添加一条</button>
+                </div>
+                <div id="fv-notes-list" style="display:flex;flex-direction:column;gap:0.5rem;"></div>
               </div>
             </div>
 
@@ -496,6 +587,91 @@ const pages = [
       loadPage(index);
     }
 
+    var fvState = null;
+
+    function getPagePath(page) {
+      return page.fullPath || (TARGET.dir + "/" + page.file);
+    }
+
+    function syncFriendsVisualToText() {
+      if (!fvState) return;
+      fvState.email = ($("fv-email").value || "").trim();
+      fvState.step1Title = ($("fv-s1t").value || "").trim();
+      fvState.step1Desc = ($("fv-s1d").value || "").trim();
+      fvState.step2Title = ($("fv-s2t").value || "").trim();
+      fvState.step2Desc = ($("fv-s2d").value || "").trim();
+      fvState.step3Title = ($("fv-s3t").value || "").trim();
+      fvState.step3Desc = ($("fv-s3d").value || "").trim();
+      $("page-text").value = JSON.stringify(fvState, null, "\t") + "\n";
+      $("page-text").dispatchEvent(new Event("input"));
+    }
+
+    function renderFriendsNotes() {
+      var box = $("fv-notes-list");
+      if (!box || !fvState) return;
+      box.innerHTML = "";
+      (fvState.notes || []).forEach(function(item, idx) {
+        var row = document.createElement("div");
+        row.className = "fv-note-row";
+        var tIn = document.createElement("input");
+        tIn.type = "text";
+        tIn.className = "input-single";
+        tIn.placeholder = "标题（如：互换原则）";
+        tIn.value = item.title || "";
+        tIn.oninput = function() {
+          fvState.notes[idx].title = tIn.value;
+          syncFriendsVisualToText();
+        };
+        var cIn = document.createElement("input");
+        cIn.type = "text";
+        cIn.className = "input-single";
+        cIn.placeholder = "具体说明内容…";
+        cIn.value = item.content || "";
+        cIn.oninput = function() {
+          fvState.notes[idx].content = cIn.value;
+          syncFriendsVisualToText();
+        };
+        var del = document.createElement("button");
+        del.type = "button";
+        del.className = "btn btn-sm";
+        del.textContent = "删除";
+        del.onclick = function() {
+          fvState.notes.splice(idx, 1);
+          renderFriendsNotes();
+          syncFriendsVisualToText();
+        };
+        row.appendChild(tIn);
+        row.appendChild(cIn);
+        row.appendChild(del);
+        box.appendChild(row);
+      });
+    }
+
+    function bindFriendsVisual(rawText) {
+      try {
+        fvState = JSON.parse(rawText);
+      } catch (e) {
+        fvState = { title: "友情链接", description: "", email: "", step1Title: "", step1Desc: "", step2Title: "", step2Desc: "", step3Title: "", step3Desc: "", notes: [] };
+      }
+      if (!Array.isArray(fvState.notes)) fvState.notes = [];
+      $("fv-email").value = fvState.email || "";
+      $("fv-s1t").value = fvState.step1Title || "";
+      $("fv-s1d").value = fvState.step1Desc || "";
+      $("fv-s2t").value = fvState.step2Title || "";
+      $("fv-s2d").value = fvState.step2Desc || "";
+      $("fv-s3t").value = fvState.step3Title || "";
+      $("fv-s3d").value = fvState.step3Desc || "";
+      ["fv-email", "fv-s1t", "fv-s1d", "fv-s2t", "fv-s2d", "fv-s3t", "fv-s3d"].forEach(function(id) {
+        $(id).oninput = syncFriendsVisualToText;
+      });
+      $("fv-add-note").onclick = function() {
+        fvState.notes.push({ title: "", content: "" });
+        renderFriendsNotes();
+        syncFriendsVisualToText();
+      };
+      renderFriendsNotes();
+    }
+
     function loadPage(index) {
       var page = PAGES[index];
       currentIndex = index;
@@ -508,10 +684,15 @@ const pages = [
       }
 
       // 头部与提示
-      $("file-path").textContent = TARGET.dir + "/" + page.file;
+      var filePath = getPagePath(page);
+      $("file-path").textContent = filePath;
       $("open-live").href = page.live;
       $("page-note-text").innerHTML = page.note;
       $("page-note").className = "page-lead" + (page.code ? " warn" : "");
+
+      var isVisual = page.visual === "friends";
+      $("editor-container").style.display = isVisual ? "none" : "";
+      $("friends-visual").classList.toggle("hidden", !isVisual);
 
       setBusy(true);
       $("page-text").value = "";
@@ -520,18 +701,19 @@ const pages = [
 
       return WBGitHub.getFile({
         owner: TARGET.owner, repo: TARGET.repo, branch: TARGET.branch,
-        path: TARGET.dir + "/" + page.file
+        path: filePath
       }).then(function(file) {
         if (!file) {
-          // 正常情况不该发生：仓库里就有这个文件。真遇到说明目录或文件名写错了
-          setStatus(false, "仓库里没找到 " + TARGET.dir + "/" + page.file);
+          setStatus(false, "仓库里没找到 " + filePath);
           toast("没读到 " + page.file + "，检查一下文件名对不对", "err");
           $("page-text").disabled = true;
           return;
         }
         fileSha = file.sha || "";
-        $("page-text").value = b64DecodeUnicode(String(file.content || "").replace(/\s/g, ""));
+        var decoded = b64DecodeUnicode(String(file.content || "").replace(/\s/g, ""));
+        $("page-text").value = decoded;
         $("page-text").disabled = false;
+        if (isVisual) bindFriendsVisual(decoded);
         markClean();
         setStatus(true, "已连接");
       }).catch(function(e) {
@@ -569,7 +751,7 @@ const pages = [
 
       WBGitHub.putFile({
         owner: TARGET.owner, repo: TARGET.repo, branch: TARGET.branch,
-        path: TARGET.dir + "/" + current.file,
+        path: getPagePath(current),
         content: b64EncodeUnicode(text),
         message: "chore: 更新页面正文（" + current.label + "）",
         // 带上"我改的是哪一版"：文件在别处被改过时 GitHub 会用 409 挡下来，

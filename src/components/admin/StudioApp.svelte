@@ -54,6 +54,14 @@ let authed = $state(false);
 let password = $state("");
 let loginError = $state("");
 let loggingIn = $state(false);
+let loginTyping = $state(false);
+let loginStageEl: HTMLDivElement | undefined = $state();
+let charPurpleEl: HTMLDivElement | undefined = $state();
+let charBlackEl: HTMLDivElement | undefined = $state();
+let charOrangeEl: HTMLDivElement | undefined = $state();
+let charYellowEl: HTMLDivElement | undefined = $state();
+let purpleBlink = $state(false);
+let blackBlink = $state(false);
 
 let activeTab = $state<TabId>("home");
 let mobileNavOpen = $state(false);
@@ -1007,7 +1015,74 @@ onMount(() => {
 	window.addEventListener("hashchange", onPop);
 	window.addEventListener("beforeunload", onBeforeUnload);
 	window.addEventListener("keydown", onKey);
+
+	// 登录页左侧角色动画：鼠标瞳孔追踪 + 自然眨眼 + 身体轻倾斜
+	let mx = window.innerWidth / 2;
+	let my = window.innerHeight / 2;
+	let rafId = 0;
+	let blinkT1: ReturnType<typeof setTimeout> | null = null;
+	let blinkT2: ReturnType<typeof setTimeout> | null = null;
+
+	const onMouseMove = (e: MouseEvent) => {
+		mx = e.clientX;
+		my = e.clientY;
+	};
+	window.addEventListener("mousemove", onMouseMove, { passive: true });
+
+	const scheduleBlink = (which: "purple" | "black") => {
+		const delay = 2800 + Math.random() * 3800;
+		const t = setTimeout(() => {
+			if (which === "purple") purpleBlink = true;
+			else blackBlink = true;
+			setTimeout(() => {
+				if (which === "purple") purpleBlink = false;
+				else blackBlink = false;
+				scheduleBlink(which);
+			}, 150);
+		}, delay);
+		if (which === "purple") blinkT1 = t;
+		else blinkT2 = t;
+	};
+	scheduleBlink("purple");
+	scheduleBlink("black");
+
+	const animateChars = () => {
+		if (!authed && loginStageEl && charPurpleEl && charBlackEl && charOrangeEl && charYellowEl) {
+			loginStageEl.querySelectorAll<HTMLElement>("[data-char]").forEach((pupil) => {
+				const ch = pupil.dataset.char;
+				const maxDist = ch === "black" ? 4 : 5;
+				const parent = pupil.classList.contains("st-eye-pupil") && pupil.parentElement
+					? pupil.parentElement
+					: pupil;
+				const rect = parent.getBoundingClientRect();
+				const cx = rect.left + rect.width / 2;
+				const cy = rect.top + rect.height / 2;
+				const dx = mx - cx;
+				const dy = my - cy;
+				const dist = Math.min(Math.hypot(dx, dy), maxDist);
+				const angle = Math.atan2(dy, dx);
+				const px = loginTyping ? -maxDist * 0.7 : Math.cos(angle) * dist;
+				const py = loginTyping ? -maxDist * 0.4 : Math.sin(angle) * dist;
+				pupil.style.transform = `translate(${px}px, ${py}px)`;
+			});
+
+			const sr = loginStageEl.getBoundingClientRect();
+			const sdx = mx - (sr.left + sr.width / 2);
+			const skew = Math.max(-6, Math.min(6, sdx / 120));
+			charPurpleEl.style.transform = `skewX(${skew - 2}deg)`;
+			charBlackEl.style.transform = `skewX(${skew * 1.2}deg)`;
+			charOrangeEl.style.transform = `skewX(${skew * 0.5}deg)`;
+			charYellowEl.style.transform = `skewX(${skew * 0.8}deg)`;
+		}
+		rafId = requestAnimationFrame(animateChars);
+	};
+	rafId = requestAnimationFrame(animateChars);
+
 	return () => {
+		cancelAnimationFrame(rafId);
+		if (blinkT1) clearTimeout(blinkT1);
+		if (blinkT2) clearTimeout(blinkT2);
+		window.removeEventListener("mousemove", onMouseMove);
 		window.removeEventListener("popstate", onPop);
 		window.removeEventListener("hashchange", onPop);
 		window.removeEventListener("beforeunload", onBeforeUnload);
@@ -1029,22 +1104,75 @@ const legacyLinks = [
 {#if !authChecked}
 	<div class="st-center"><div class="st-spinner"></div></div>
 {:else if !authed}
-	<div class="st-login-wrap">
-		<form class="st-login-card" onsubmit={handleLogin}>
-			<div class="st-login-brand">
-				<img src="/assets/avatar.png" alt="WWPPL" class="st-avatar-lg" />
-				<div>
-					<h1>WWPPL 创作台</h1>
-					<p>输入后台密码继续</p>
+	<div class="st-login-split">
+		<div class="st-login-left">
+			<div class="st-login-left-brand">
+				<img src="/assets/avatar.png" alt="WWPPL" class="st-avatar" />
+				<span>WWPPL 创作台</span>
+			</div>
+
+			<div class="st-characters">
+				<div class="st-char-stage" bind:this={loginStageEl}>
+					<div class="st-character st-char-purple" bind:this={charPurpleEl}>
+						<div class="st-char-eyes">
+							<div class="st-eye" class:blink={purpleBlink}><div class="st-eye-pupil" data-char="purple"></div></div>
+							<div class="st-eye" class:blink={purpleBlink}><div class="st-eye-pupil" data-char="purple"></div></div>
+						</div>
+					</div>
+					<div class="st-character st-char-black" bind:this={charBlackEl}>
+						<div class="st-char-eyes">
+							<div class="st-eye" class:blink={blackBlink}><div class="st-eye-pupil" data-char="black"></div></div>
+							<div class="st-eye" class:blink={blackBlink}><div class="st-eye-pupil" data-char="black"></div></div>
+						</div>
+					</div>
+					<div class="st-character st-char-orange" bind:this={charOrangeEl}>
+						<div class="st-char-eyes">
+							<div class="st-pupil-only" data-char="orange"></div>
+							<div class="st-pupil-only" data-char="orange"></div>
+						</div>
+					</div>
+					<div class="st-character st-char-yellow" bind:this={charYellowEl}>
+						<div class="st-char-eyes">
+							<div class="st-pupil-only" data-char="yellow"></div>
+							<div class="st-pupil-only" data-char="yellow"></div>
+						</div>
+						<div class="st-yellow-mouth"></div>
+					</div>
 				</div>
 			</div>
-			<input type="password" class="st-input" bind:value={password} placeholder="••••••••" autocomplete="current-password" />
-			{#if loginError}<p class="st-err">{loginError}</p>{/if}
-			<button type="submit" class="st-btn st-btn-primary st-w-full" disabled={loggingIn}>
-				{loggingIn ? "验证中…" : "进入创作台"}
-			</button>
-			<a href="/" class="st-login-back">← 返回博客首页</a>
-		</form>
+
+			<div class="st-login-left-foot">
+				<a href="/">首页</a>
+				<a href="/moments/">朋友圈</a>
+				<a href="/about/">关于我</a>
+			</div>
+		</div>
+
+		<div class="st-login-right">
+			<form class="st-login-card" onsubmit={handleLogin}>
+				<div class="st-login-brand">
+					<img src="/assets/avatar.png" alt="WWPPL" class="st-avatar-lg" />
+					<div>
+						<h1>欢迎回来</h1>
+						<p>输入密码进入 WWPPL 创作台</p>
+					</div>
+				</div>
+				<input
+					type="password"
+					class="st-input"
+					bind:value={password}
+					onfocus={() => (loginTyping = true)}
+					onblur={() => (loginTyping = false)}
+					placeholder="••••••••"
+					autocomplete="current-password"
+				/>
+				{#if loginError}<p class="st-err">{loginError}</p>{/if}
+				<button type="submit" class="st-btn st-btn-primary st-w-full" disabled={loggingIn}>
+					{loggingIn ? "验证中…" : "进入创作台"}
+				</button>
+				<a href="/" class="st-login-back">← 返回博客首页</a>
+			</form>
+		</div>
 	</div>
 {:else}
 	<div class="st-shell">
@@ -1909,9 +2037,93 @@ const legacyLinks = [
 	}
 	@keyframes spin { to { transform: rotate(360deg); } }
 
-	.st-login-wrap { min-height: 100vh; display: grid; place-items: center; padding: 1.5rem; }
+	.st-login-split {
+		display: grid; grid-template-columns: 1fr; height: 100dvh; width: 100vw; overflow: hidden;
+	}
+	@media (min-width: 960px) {
+		.st-login-split { grid-template-columns: 1.05fr 1fr; }
+	}
+	.st-login-left {
+		display: none; position: relative; overflow: hidden;
+		background: linear-gradient(140deg,
+			oklch(0.60 0.14 var(--hue, 220)) 0%,
+			oklch(0.48 0.16 var(--hue, 220)) 52%,
+			oklch(0.34 0.13 var(--hue, 220)) 100%);
+	}
+	@media (min-width: 960px) {
+		.st-login-left { display: flex; flex-direction: column; justify-content: space-between; }
+	}
+	.st-login-left::before {
+		content: ""; position: absolute; inset: 0; pointer-events: none;
+		background:
+			radial-gradient(circle at 72% 28%, rgba(255, 255, 255, 0.15) 0%, transparent 52%),
+			radial-gradient(circle at 28% 72%, rgba(255, 255, 255, 0.08) 0%, transparent 55%);
+	}
+	.st-login-left-brand {
+		position: relative; z-index: 2; padding: 1.75rem 2rem;
+		display: flex; align-items: center; gap: 0.65rem;
+		color: rgba(255, 255, 255, 0.94); font-size: 1rem; font-weight: 700;
+	}
+	.st-login-left-foot {
+		position: relative; z-index: 2; padding: 1.5rem 2rem;
+		display: flex; gap: 1.5rem; font-size: 0.82rem;
+	}
+	.st-login-left-foot a { color: rgba(255, 255, 255, 0.62); text-decoration: none; transition: color 0.15s; }
+	.st-login-left-foot a:hover { color: #fff; }
+
+	.st-characters {
+		position: relative; z-index: 2; display: flex; align-items: flex-end;
+		justify-content: center; height: 400px; padding: 0 2rem;
+	}
+	.st-char-stage { position: relative; width: 420px; height: 380px; }
+	.st-character {
+		position: absolute; bottom: 0; transform-origin: bottom center;
+		transition: transform 0.65s cubic-bezier(0.4, 0, 0.2, 1);
+	}
+	.st-char-eyes { position: absolute; display: flex; }
+	.st-eye {
+		border-radius: 50%; background: #fff; display: flex; align-items: center;
+		justify-content: center; overflow: hidden; transition: height 0.14s ease; position: relative;
+	}
+	.st-eye.blink { height: 2px !important; }
+	.st-eye-pupil {
+		border-radius: 50%; background: #2d2d2d; transition: transform 0.1s ease-out; position: absolute;
+	}
+	.st-pupil-only { border-radius: 50%; background: #2d2d2d; transition: transform 0.1s ease-out; }
+	.st-char-purple {
+		left: 64px; width: 136px; height: 340px; border-radius: 10px 10px 0 0; z-index: 1;
+		background: oklch(0.54 0.18 calc(var(--hue, 220) + 35));
+	}
+	.st-char-purple .st-char-eyes { gap: 26px; left: 36px; top: 38px; }
+	.st-char-purple .st-eye { width: 18px; height: 18px; }
+	.st-char-purple .st-eye-pupil { width: 7px; height: 7px; }
+	.st-char-black {
+		left: 192px; width: 96px; height: 260px; background: #2b2d34;
+		border-radius: 8px 8px 0 0; z-index: 2;
+	}
+	.st-char-black .st-char-eyes { gap: 18px; left: 20px; top: 28px; }
+	.st-char-black .st-eye { width: 16px; height: 16px; }
+	.st-char-black .st-eye-pupil { width: 6px; height: 6px; }
+	.st-char-orange {
+		left: 0; width: 192px; height: 165px; background: #ff9b6b;
+		border-radius: 96px 96px 0 0; z-index: 3;
+	}
+	.st-char-orange .st-char-eyes { gap: 26px; left: 64px; top: 72px; }
+	.st-char-orange .st-pupil-only { width: 12px; height: 12px; }
+	.st-char-yellow {
+		left: 252px; width: 118px; height: 195px; background: #e8d754;
+		border-radius: 59px 59px 0 0; z-index: 4;
+	}
+	.st-char-yellow .st-char-eyes { gap: 20px; left: 38px; top: 34px; }
+	.st-char-yellow .st-pupil-only { width: 12px; height: 12px; }
+	.st-yellow-mouth {
+		position: absolute; width: 46px; height: 3px; background: #2d2d2d;
+		border-radius: 2px; left: 35px; top: 78px;
+	}
+
+	.st-login-right { display: grid; place-items: center; padding: 1.5rem; background: var(--st-bg); }
 	.st-login-card {
-		width: 100%; max-width: 360px; background: var(--st-surface);
+		width: 100%; max-width: 370px; background: var(--st-surface);
 		border: 1px solid var(--st-border); border-radius: 16px; padding: 2rem;
 		display: flex; flex-direction: column; gap: 1rem;
 		box-shadow: 0 10px 30px rgba(0, 0, 0, 0.06);

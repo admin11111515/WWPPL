@@ -15,25 +15,19 @@ description: "茫茫互联网里，留几个常去串门的门牌号"
                      跟全站头像不是一张 —— 改成一并跟着 profileConfig 走，不会再跑偏。 */}
 import { siteInfo } from "@/config/siteInfo";
 import { profileConfig } from "@/config/profileConfig";
+import friendsPage from "@/data/friendsPage.json";
 
 export const site = {
   name: siteInfo.siteTitle,
   desc: siteInfo.friendsDesc,
   url: siteInfo.siteUrl,
   avatar: profileConfig.avatar,
-  // 申请友链用的联系邮箱。留空时下面「发送申请邮件至」那个位置是空的，
-  // 想显示就去这里填（本页是代码，得改文件；界面上改不了）
-  email: "",
+  email: friendsPage.email || "",
 };
 
-{/* ========= 注意事项 ========== */}
+{/* ========= 注意事项（后台「说明页 › 友情链接」可视化编辑） ========== */}
 
-export const notes = [
-  { title: "互换原则", content: "请先将本站添加到您的友链页面，确认后会添加您的友链" },
-  { title: "链接维护", content: "友链网站长期无法访问或内容违规，将会被移除" },
-  { title: "内容要求", content: "内容积极向上，不含有任何含色情/反动/暴力等违法违规内容" },
-  { title: "站点要求", content: "支持 HTTPS，以原创内容为主，能够正常访问且有持续更新" },
-];
+export const notes = Array.isArray(friendsPage.notes) ? friendsPage.notes : [];
 
 {/* ============================= */}
 
@@ -111,8 +105,8 @@ export const notes = [
               <div class="w-0.5 flex-1 bg-(--line-divider) my-1.5"></div>
             </div>
             <div class="pb-4">
-              <p class="font-semibold text-sm mb-1">添加本站友链</p>
-              <p class="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">请先在您的网站友链页面添加本站信息，可直接复制左侧各字段</p>
+              <p class="font-semibold text-sm mb-1">{friendsPage.step1Title || "添加本站友链"}</p>
+              <p class="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">{friendsPage.step1Desc || "请先在您的网站友链页面添加本站信息，可直接复制左侧各字段"}</p>
             </div>
           </div>
 
@@ -123,8 +117,8 @@ export const notes = [
               <div class="w-0.5 flex-1 bg-(--line-divider) my-1.5"></div>
             </div>
             <div class="pb-4">
-              <p class="font-semibold text-sm mb-1">评论区留言/发送申请邮件至：<code class="px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 text-[0.7rem]">{site.email}</code></p>
-              <p class="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">申请模板，把内容复制修改后到评论区或邮件中发送</p>
+              <p class="font-semibold text-sm mb-1">{friendsPage.step2Title || "评论区留言/发送申请邮件"}{site.email && <>：<code class="px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 text-[0.7rem]">{site.email}</code></>}</p>
+              <p class="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">{friendsPage.step2Desc || "申请模板，把内容复制修改后到评论区或邮件中发送"}</p>
               <div class="relative rounded-lg bg-black/5 dark:bg-white/5 p-4 pr-10 text-[0.7rem] leading-relaxed overflow-x-auto whitespace-pre">
                 <button aria-label="复制申请模板" onclick="navigator.clipboard.writeText('站点名称：您的站点名称\n站点描述：您的站点描述\n站点链接：您的站点链接\n头像链接：您的站点头像');this.querySelectorAll('svg')[0].classList.add('hidden');this.querySelectorAll('svg')[1].classList.remove('hidden');setTimeout(()=>{this.querySelectorAll('svg')[0].classList.remove('hidden');this.querySelectorAll('svg')[1].classList.add('hidden')},1500)" class="absolute top-2 right-2 w-7 h-7 flex items-center justify-center rounded-md bg-black/10 dark:bg-white/10 text-(--btn-content) hover:opacity-80 transition-opacity cursor-pointer">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
@@ -141,8 +135,8 @@ export const notes = [
               <div class="w-7 h-7 rounded-full bg-(--primary) text-white text-xs font-bold flex items-center justify-center shrink-0">3</div>
             </div>
             <div>
-              <p class="font-semibold text-sm mb-1">等待审核</p>
-              <p class="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">确认信息无误后会尽快添加您的友链</p>
+              <p class="font-semibold text-sm mb-1">{friendsPage.step3Title || "等待审核"}</p>
+              <p class="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">{friendsPage.step3Desc || "确认信息无误后会尽快添加您的友链"}</p>
             </div>
           </div>
         </div>
