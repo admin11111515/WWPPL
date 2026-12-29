@@ -49,13 +49,7 @@ const normPath = path.replace(/\/+$/, "") || "/";
     ></textarea>
 
     <div class="d1c-actions">
-      <div class="d1c-actions-left">
-        <label class="d1c-admin-check hidden" data-d1c-admin-wrap>
-          <input type="checkbox" data-d1c-as-admin />
-          <span>以站长身份发表</span>
-        </label>
-        <span class="d1c-status" data-d1c-status></span>
-      </div>
+      <span class="d1c-status" data-d1c-status></span>
       <button type="submit" class="d1c-submit" data-d1c-submit>发表评论</button>
     </div>
   </form>
@@ -346,7 +340,6 @@ const normPath = path.replace(/\/+$/, "") || "/";
             const nameHtml = c.website
               ? `<a href="${esc(c.website)}" target="_blank" rel="noopener nofollow">${esc(c.nick)}</a>`
               : `<span>${esc(c.nick)}</span>`;
-            const adminBadge = c.isAdmin ? '<span class="d1c-admin-badge">站长</span>' : "";
             const replyPrefix = c.replyNick ? `<span class="d1c-reply-tag">@${esc(c.replyNick)}</span>` : "";
             const delBtn = isAdmin
               ? `<button type="button" class="d1c-tool-btn danger" data-del="${esc(c.id)}">删除</button>`
@@ -356,7 +349,7 @@ const normPath = path.replace(/\/+$/, "") || "/";
                 ${avatar}
                 <div class="d1c-body">
                   <div class="d1c-head">
-                    <div class="d1c-author">${nameHtml}${adminBadge}<span class="d1c-time">${esc(formatTime(c.created))}</span></div>
+                    <div class="d1c-author">${nameHtml}<span class="d1c-time">${esc(formatTime(c.created))}</span></div>
                     <div class="d1c-tools">
                       <button type="button" class="d1c-tool-btn" data-reply-id="${esc(c.id)}" data-reply-nick="${esc(c.nick)}">回复</button>
                       ${delBtn}
