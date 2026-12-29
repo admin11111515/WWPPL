@@ -1,9 +1,9 @@
 {
-	"title": "欢迎来访者",
-	"content": "Hi，欢迎来到 WWPPL 的博客！这里都是我做完的事。",
+	"title": "欢迎路过",
+	"content": "这里是 WWPPL 的自留地，放着些写完的代码、踩过的坑和不想忘掉的日常。随便逛，别拘束。",
 	"closable": true,
 	"linkEnable": true,
-	"linkText": "了解更多",
+	"linkText": "认识一下我",
 	"linkUrl": "/about/",
 	"linkExternal": false
 }
