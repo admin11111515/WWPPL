@@ -315,7 +315,7 @@
 						return (
 							'<img src="' +
 							esc(src) +
-							'" alt="配图" class="rounded-lg max-h-60 object-cover" loading="lazy" />'
+							'" alt="配图" class="w-full h-36 sm:h-44 rounded-lg object-cover" loading="lazy" />'
 						);
 					})
 					.join("");

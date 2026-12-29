@@ -2184,8 +2184,8 @@ const legacyLinks = [
 	.st-moment-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
 	.st-inline-check { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.8rem; color: var(--st-text-2); cursor: pointer; }
 	.st-thumbs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.65rem; }
-	.st-thumb { position: relative; width: 72px; height: 72px; border-radius: 9px; overflow: hidden; border: 1px solid var(--st-border); }
-	.st-thumb img { width: 100%; height: 100%; object-fit: cover; }
+	.st-thumb { position: relative; width: 84px; height: 84px; flex: none; border-radius: 9px; overflow: hidden; border: 1px solid var(--st-border); background: var(--st-surface-2); }
+	.st-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 	.st-thumb button {
 		position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; border: none; border-radius: 50%;
 		background: rgba(0, 0, 0, 0.65); color: #fff; cursor: pointer; font-size: 12px; line-height: 1;
@@ -2200,7 +2200,7 @@ const legacyLinks = [
 	.st-page.drag-over { outline: 2px dashed var(--st-accent); outline-offset: -8px; }
 	.st-media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 0.85rem; }
 	.st-media-card { background: var(--st-surface); border: 1px solid var(--st-border); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
-	.st-media-thumb { aspect-ratio: 4/3; border: none; padding: 0; background: var(--st-surface-2); cursor: zoom-in; overflow: hidden; }
+	.st-media-thumb { width: 100%; height: 150px; flex: none; border: none; padding: 0; background: var(--st-surface-2); cursor: zoom-in; overflow: hidden; display: block; }
 	.st-media-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.2s; }
 	.st-media-card:hover .st-media-thumb img { transform: scale(1.04); }
 	.st-media-info { padding: 0.6rem 0.7rem; }
@@ -2222,7 +2222,7 @@ const legacyLinks = [
 	}
 	.st-modal-body { padding: 1rem; overflow-y: auto; }
 	.st-picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 0.6rem; }
-	.st-picker-item { aspect-ratio: 1; border: 1px solid var(--st-border); border-radius: 9px; overflow: hidden; padding: 0; cursor: pointer; }
+	.st-picker-item { width: 100%; height: 110px; border: 1px solid var(--st-border); border-radius: 9px; overflow: hidden; padding: 0; cursor: pointer; display: block; background: var(--st-surface-2); }
 	.st-picker-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
 	.st-lightbox {
 		position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
