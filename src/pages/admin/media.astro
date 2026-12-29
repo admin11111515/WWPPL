@@ -275,6 +275,24 @@ const ICONS = {
     <AdminTopBar title="图片库" />
 
     <div class="container">
+      {/* Cloudflare R2 秒传图床卡片（有 R2/D1 绑定时自动显示） */}
+      <div class="card hidden" id="r2-media-card" style="margin-bottom:1rem;">
+        <div class="page-lead" style="margin-bottom:0.75rem;">
+          <span class="lead-icon" set:html={uiIcon("fluent-color:image-24")} />
+          <span>
+            <b>⚡ Cloudflare R2 秒传图床</b>（10 GB 免费、上传 0 秒生效）。上传后点「复制链接」或「复制 MD」即可贴进文章与朋友圈。
+          </span>
+        </div>
+        <div class="media-tools" style="margin-bottom:0.75rem;">
+          <button class="btn btn-primary" type="button" id="r2-upload-btn" onclick="document.getElementById('r2-file-input').click()">
+            <span class="admin-i" set:html={ICONS.upload} />上传到 R2（秒传）
+          </button>
+          <input type="file" id="r2-file-input" accept="image/*" multiple class="hidden" />
+          <span id="r2-count" style="font-size:0.75rem;color:var(--text-3);margin-left:auto;"></span>
+        </div>
+        <div class="media-grid" id="r2-grid"></div>
+      </div>
+
       <div class="card">
         <div class="page-lead">
           <span class="lead-icon" set:html={uiIcon("fluent-color:image-24")} />
@@ -909,6 +927,144 @@ const ICONS = {
     checkAuth().then(function (ok) {
       if (ok) loadAll();
     });
+  </script>
+  <script is:inline>
+    (function () {
+      var card = document.getElementById("r2-media-card");
+      var grid = document.getElementById("r2-grid");
+      var countEl = document.getElementById("r2-count");
+      var input = document.getElementById("r2-file-input");
+      var uploadBtn = document.getElementById("r2-upload-btn");
+      if (!card || !grid) return;
+
+      function fmtSize(b) {
+        if (!b) return "";
+        return b >= 1024 * 1024 ? (b / 1024 / 1024).toFixed(1) + " MB" : Math.round(b / 1024) + " KB";
+      }
+
+      function compressForR2(file) {
+        return new Promise(function (resolve, reject) {
+          var reader = new FileReader();
+          reader.onerror = function () { reject(new Error("读取图片失败")); };
+          reader.onload = function () {
+            var dataUrl = String(reader.result || "");
+            if (file.type === "image/gif" && file.size <= 5 * 1024 * 1024) {
+              return resolve({ data: dataUrl, mime: "image/gif", name: file.name || "image.gif" });
+            }
+            var img = new Image();
+            img.onload = function () {
+              var maxW = 1920, w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+              if (w > maxW) { h = Math.round((h * maxW) / w); w = maxW; }
+              var c = document.createElement("canvas");
+              c.width = w; c.height = h;
+              c.getContext("2d").drawImage(img, 0, 0, w, h);
+              var out = c.toDataURL("image/webp", 0.85);
+              var mime = out.startsWith("data:image/webp") ? "image/webp" : "image/jpeg";
+              if (mime === "image/jpeg") out = c.toDataURL("image/jpeg", 0.86);
+              resolve({ data: out, mime: mime, name: file.name || "image.webp" });
+            };
+            img.onerror = function () { resolve({ data: dataUrl, mime: file.type || "image/png", name: file.name || "image.png" }); };
+            img.src = dataUrl;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function copyText(text, label) {
+        navigator.clipboard.writeText(text).then(function () {
+          if (typeof toast === "function") toast("已复制" + label + " ✓", "ok");
+        }).catch(function () {});
+      }
+
+      async function loadR2Images() {
+        try {
+          var res = await fetch("/api/d1/images");
+          if (!res.ok) return;
+          var data = await res.json();
+          if (!data || !data.enabled) return;
+          card.classList.remove("hidden");
+          var list = data.images || [];
+          if (countEl) countEl.textContent = (data.r2 ? "R2 存储 · " : "D1 存储 · ") + list.length + " 张";
+          grid.innerHTML = "";
+          if (!list.length) {
+            grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-3);padding:1.5rem 0;font-size:0.8125rem;">还没有上传到 R2 的图片，点上方「上传到 R2」试试</div>';
+            return;
+          }
+          list.forEach(function (it) {
+            var item = document.createElement("div");
+            item.className = "media-item";
+            var thumb = document.createElement("div");
+            thumb.className = "media-thumb";
+            thumb.innerHTML = '<img src="' + it.url + '" alt="' + (it.name || "").replace(/"/g, "&quot;") + '" loading="lazy" style="width:100%;height:100%;object-fit:cover;" />';
+            thumb.onclick = function () { window.open(it.url, "_blank", "noopener"); };
+
+            var meta = document.createElement("div");
+            meta.style.cssText = "padding:0.5rem 0.625rem;display:flex;flex-direction:column;gap:0.375rem;";
+            meta.innerHTML =
+              '<div style="font-size:0.75rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' + (it.name || it.id).replace(/"/g, "&quot;") + '">' + (it.name || it.id).replace(/</g, "&lt;") + '</div>' +
+              '<div style="font-size:0.6875rem;color:var(--text-3);">' + fmtSize(it.size) + ' · ' + String(it.created || "").slice(0, 10) + '</div>';
+
+            var acts = document.createElement("div");
+            acts.style.cssText = "display:flex;gap:0.25rem;flex-wrap:wrap;";
+            var bUrl = document.createElement("button");
+            bUrl.type = "button"; bUrl.className = "btn btn-ghost btn-sm"; bUrl.textContent = "链接";
+            bUrl.onclick = function () { copyText(it.url, "链接"); };
+
+            var bMd = document.createElement("button");
+            bMd.type = "button"; bMd.className = "btn btn-ghost btn-sm"; bMd.textContent = "MD";
+            bMd.onclick = function () { copyText("![" + (it.name || "图片").replace(/\.[^/.]+$/, "") + "](" + it.url + ")", " Markdown"); };
+
+            var bDel = document.createElement("button");
+            bDel.type = "button"; bDel.className = "btn btn-ghost btn-sm"; bDel.textContent = "删";
+            bDel.onclick = async function () {
+              if (!confirm("确定从 R2 删除这张图片？")) return;
+              var r = await fetch("/api/d1/images/" + encodeURIComponent(it.id), { method: "DELETE" });
+              if (r.ok) {
+                if (typeof toast === "function") toast("已删除 ✓", "ok");
+                loadR2Images();
+              }
+            };
+
+            acts.appendChild(bUrl);
+            acts.appendChild(bMd);
+            acts.appendChild(bDel);
+            meta.appendChild(acts);
+            item.appendChild(thumb);
+            item.appendChild(meta);
+            grid.appendChild(item);
+          });
+        } catch (e) {}
+      }
+
+      if (input) {
+        input.addEventListener("change", async function () {
+          var files = input.files ? Array.from(input.files) : [];
+          if (!files.length) return;
+          if (uploadBtn) { uploadBtn.disabled = true; uploadBtn.textContent = "上传中…"; }
+          try {
+            for (var i = 0; i < files.length; i++) {
+              var payload = await compressForR2(files[i]);
+              var r = await fetch("/api/d1/images", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+              });
+              var j = await r.json();
+              if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+            }
+            if (typeof toast === "function") toast("已秒传 " + files.length + " 张图片到 R2 ✓", "ok");
+            loadR2Images();
+          } catch (e) {
+            if (typeof toast === "function") toast("上传失败：" + e.message, "err");
+          } finally {
+            input.value = "";
+            if (uploadBtn) { uploadBtn.disabled = false; uploadBtn.textContent = "上传到 R2（秒传）"; }
+          }
+        });
+      }
+
+      loadR2Images();
+    })();
   </script>
 </body>
 </html>
