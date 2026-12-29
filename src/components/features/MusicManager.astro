@@ -196,6 +196,15 @@ const managerConfigStr = JSON.stringify({
     function loadTrack(index, autoPlay) {
         if (index < 0 || index >= state.playlist.length) return;
         state.currentIndex = index;
+
+        // 当与 GlobalAudio 共用同一个 <audio> 时，统一委托给 GlobalAudio 切歌，
+        // 确保侧边栏、左下角迷你播放器与 /music/ 页三处曲目/封面/进度永远 100% 一致
+        if (usingGlobalAudio && window.globalMusicPlayer && typeof window.globalMusicPlayer.loadSong === 'function') {
+            window.globalMusicPlayer.loadSong(index, Boolean(autoPlay));
+            loadLyrics(state.playlist[index]);
+            return;
+        }
+
         var track = state.playlist[index];
 
         audio.src = track.url;
@@ -386,9 +395,13 @@ const managerConfigStr = JSON.stringify({
                 audio.volume = state.volume;
 
                 var startIndex = 0;
-                if (state.playMode === 2) {
+                if (usingGlobalAudio && window.globalMusicPlayer && typeof window.globalMusicPlayer.currentIndex === 'number') {
+                    startIndex = window.globalMusicPlayer.currentIndex;
+                } else if (state.playMode === 2) {
                     startIndex = Math.floor(Math.random() * state.playlist.length);
                 }
+                if (startIndex < 0 || startIndex >= state.playlist.length) startIndex = 0;
+                state.currentIndex = startIndex;
 
                 state.initialized = true;
 
@@ -399,7 +412,15 @@ const managerConfigStr = JSON.stringify({
                     isMuted: state.isMuted
                 });
 
-                loadTrack(startIndex, false);
+                // 若 GlobalAudio 已经加载好当前曲目，只同步 UI 不重新触发 loadSong（避免打断播放或覆盖回第 0 首）
+                if (usingGlobalAudio && window.globalMusicPlayer && (audio.src || window.globalMusicPlayer.pendingSongUrl)) {
+                    var curTrack = state.playlist[startIndex];
+                    loadLyrics(curTrack);
+                    emit('fm:track', { index: startIndex, track: curTrack, autoPlay: !audio.paused });
+                    emit('fm:play-state', { isPlaying: !audio.paused && !audio.ended });
+                } else {
+                    loadTrack(startIndex, false);
+                }
             } else {
                 state.initialized = true;
                 emit('fm:init', {
@@ -437,6 +458,17 @@ const managerConfigStr = JSON.stringify({
     audio.addEventListener('playing', syncPlayStateFromAudio);
     audio.addEventListener('pause', syncPlayStateFromAudio);
     audio.addEventListener('ended', syncPlayStateFromAudio);
+
+    // 监听 GlobalAudio 切歌广播，保持侧边栏曲目索引与歌词实时一致
+    window.addEventListener('fm:track', function (e) {
+        if (e && e.detail && typeof e.detail.index === 'number') {
+            if (state.currentIndex !== e.detail.index) {
+                state.currentIndex = e.detail.index;
+                var t = state.playlist[state.currentIndex];
+                if (t) loadLyrics(t);
+            }
+        }
+    });
 
     // ── Public API ───────────────────────────────────────────
     window.__fireflyMusic = {
