@@ -17,6 +17,8 @@ const NETEASE_HEADERS = {
 	Referer: "https://music.163.com/",
 	Origin: "https://music.163.com",
 	Cookie: "os=pc; appver=2.9.7;",
+	"X-Real-IP": "116.25.146.177",
+	"X-Forwarded-For": "116.25.146.177",
 };
 
 function jsonRes(data, status = 200, maxAge = 1800) {
@@ -25,6 +27,7 @@ function jsonRes(data, status = 200, maxAge = 1800) {
 		headers: {
 			"Content-Type": "application/json; charset=utf-8",
 			"Cache-Control": `public, max-age=${maxAge}`,
+			"Access-Control-Allow-Origin": "*",
 			"X-Content-Type-Options": "nosniff",
 		},
 	});
@@ -53,26 +56,29 @@ function formatTrack(track) {
 }
 
 async function handleUrl(id) {
-	try {
-		const res = await fetch(
-			`https://music.163.com/api/song/enhance/player/url?ids=[${encodeURIComponent(id)}]&br=320000`,
-			{ headers: NETEASE_HEADERS },
-		);
-		if (res.ok) {
-			const data = await res.json();
-			const audioUrl = toHttps(data?.data?.[0]?.url || "");
-			if (audioUrl) {
-				return new Response(null, {
-					status: 302,
-					headers: {
-						Location: audioUrl,
-						"Cache-Control": "public, max-age=600",
-					},
-				});
+	for (const br of [320000, 128000]) {
+		try {
+			const res = await fetch(
+				`https://music.163.com/api/song/enhance/player/url?ids=[${encodeURIComponent(id)}]&br=${br}`,
+				{ headers: NETEASE_HEADERS },
+			);
+			if (res.ok) {
+				const data = await res.json();
+				const audioUrl = toHttps(data?.data?.[0]?.url || "");
+				if (audioUrl) {
+					return new Response(null, {
+						status: 302,
+						headers: {
+							Location: audioUrl,
+							"Cache-Control": "public, max-age=600",
+							"Access-Control-Allow-Origin": "*",
+						},
+					});
+				}
 			}
+		} catch {
+			// 继续尝试下一档码率或外链兜底
 		}
-	} catch {
-		// 失败走外链兜底
 	}
 
 	// 官方外链兜底
@@ -81,6 +87,7 @@ async function handleUrl(id) {
 		headers: {
 			Location: `https://music.163.com/song/media/outer/url?id=${encodeURIComponent(id)}.mp3`,
 			"Cache-Control": "public, max-age=300",
+			"Access-Control-Allow-Origin": "*",
 		},
 	});
 }

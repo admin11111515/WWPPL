@@ -109,12 +109,11 @@ const managerConfigStr = JSON.stringify({
         }
         audio = document.getElementById('global-audio-player');
         if (audio) {
-            audio.crossOrigin = 'anonymous';
+            audio.removeAttribute('crossorigin');
         } else {
             // Fallback: create our own audio element
             audio = document.createElement('audio');
             audio.id = 'sidebar-audio-player';
-            audio.crossOrigin = 'anonymous';
             audio.style.display = 'none';
             document.body.appendChild(audio);
             usingGlobalAudio = false;
@@ -123,7 +122,6 @@ const managerConfigStr = JSON.stringify({
         // Create independent audio element for sidebar player
         audio = document.createElement('audio');
         audio.id = 'sidebar-audio-player';
-        audio.crossOrigin = 'anonymous';
         audio.style.display = 'none';
         document.body.appendChild(audio);
     }
@@ -463,5 +461,6 @@ const managerConfigStr = JSON.stringify({
         playTrackByIndex: playTrackByIndex,
         loadTrack: loadTrack
     };
+    window.dispatchEvent(new CustomEvent('firefly:music:ready'));
 })();
 </script>

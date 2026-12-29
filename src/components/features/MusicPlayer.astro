@@ -908,6 +908,7 @@ function mountAllMusicWidgets() {
 }
 
 mountAllMusicWidgets();
+window.addEventListener("firefly:music:ready", mountAllMusicWidgets);
 document.addEventListener("swup:content:replace", mountAllMusicWidgets);
 document.addEventListener("astro:page-load", mountAllMusicWidgets);
 </script>
