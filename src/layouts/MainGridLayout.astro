@@ -921,8 +921,8 @@ const fullscreenCarouselInterval = Math.max(
                     
             {/* 主内容区包装器 - 包含静态栏位和swup容器，作为单个grid item */}
             <div class={staticBarClass}>
-                {/* 分类导航栏 - 全站显示并随页面一起滚动 */}
-                {shouldRenderCategoryBar && <div id="category-bar-wrapper"><CategoryBar currentPostCategory={postCategory} /></div>}
+                {/* 分类导航栏 - 全站吸顶跟随滚动（与左右侧栏对齐 top-22） */}
+                {shouldRenderCategoryBar && <div id="category-bar-wrapper" class="sticky top-22 z-30"><CategoryBar currentPostCategory={postCategory} /></div>}
                 {/* 主内容区 - 始终渲染，确保 Swup 容器存在 */}
                 <main
                     id="swup-container"
