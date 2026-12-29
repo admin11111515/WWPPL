@@ -130,7 +130,7 @@ const managerConfigStr = JSON.stringify({
     var state = {
         playlist: [],
         currentIndex: 0,
-        isPlaying: false,
+        isPlaying: !audio.paused,
         playMode: 0, // 0: list, 1: one, 2: random
         volume: localStorage.getItem('music-player-volume') !== null
             ? parseFloat(localStorage.getItem('music-player-volume'))
@@ -425,6 +425,19 @@ const managerConfigStr = JSON.stringify({
         }
     }
 
+    // ── Native <audio> play/pause sync (single source of truth) ──
+    function syncPlayStateFromAudio() {
+        var playing = !audio.paused && !audio.ended;
+        if (state.isPlaying !== playing) {
+            state.isPlaying = playing;
+            emit('fm:play-state', { isPlaying: playing });
+        }
+    }
+    audio.addEventListener('play', syncPlayStateFromAudio);
+    audio.addEventListener('playing', syncPlayStateFromAudio);
+    audio.addEventListener('pause', syncPlayStateFromAudio);
+    audio.addEventListener('ended', syncPlayStateFromAudio);
+
     // ── Public API ───────────────────────────────────────────
     window.__fireflyMusic = {
         init: init,
@@ -434,7 +447,7 @@ const managerConfigStr = JSON.stringify({
                 playlist: state.playlist,
                 currentIndex: state.currentIndex,
                 track: track,
-                isPlaying: state.isPlaying,
+                isPlaying: !audio.paused && !audio.ended,
                 playMode: state.playMode,
                 volume: state.volume,
                 isMuted: state.isMuted,
