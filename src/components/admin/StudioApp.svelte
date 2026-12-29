@@ -2,6 +2,7 @@
 import { onMount } from "svelte";
 import {
 	type AppearanceData,
+	type D1Comment,
 	type D1Moment,
 	type D1Post,
 	type R2Image,
@@ -9,6 +10,7 @@ import {
 	type StaticPostMeta,
 	buildMarkdownWithFrontmatter,
 	checkAuth,
+	deleteD1Comment,
 	deleteD1Moment,
 	deleteD1Post,
 	deleteR2Image,
@@ -16,6 +18,7 @@ import {
 	getD1Status,
 	getRepoJson,
 	getRepoTextFile,
+	listAllD1Comments,
 	listD1Moments,
 	listD1Posts,
 	listR2Images,
@@ -26,12 +29,13 @@ import {
 	putRepoJson,
 	putRepoTextFile,
 	renderMarkdownPreview,
+	replyD1Comment,
 	saveD1Moment,
 	saveD1Post,
 	uploadImageToR2,
 } from "./studioApi";
 
-type TabId = "home" | "posts" | "tags" | "moments" | "media" | "settings";
+type TabId = "home" | "posts" | "tags" | "moments" | "comments" | "media" | "settings";
 type EditorMode = "write" | "split" | "preview";
 type SettingsSub = "site" | "appearance";
 type PostSource = "d1" | "repo";
@@ -74,8 +78,12 @@ let r2Enabled = $state(false);
 let d1Posts = $state<D1Post[]>([]);
 let staticPosts = $state<StaticPostMeta[]>([]);
 let moments = $state<D1Moment[]>([]);
+let comments = $state<D1Comment[]>([]);
 let images = $state<R2Image[]>([]);
 let loadingData = $state(false);
+let replyingCommentId = $state("");
+let replyCommentText = $state("");
+let sendingReply = $state(false);
 
 // Toast
 let toasts = $state<{ id: number; text: string; kind: "ok" | "err" | "info" }[]>([]);
@@ -330,7 +338,7 @@ function applyHashFromLocation() {
 	const tabPart = (slash === -1 ? raw : raw.slice(0, slash)) as TabId;
 	const subPart = slash === -1 ? "" : decodeURIComponent(raw.slice(slash + 1));
 
-	if (["home", "posts", "tags", "moments", "media", "settings"].includes(tabPart)) {
+	if (["home", "posts", "tags", "moments", "comments", "media", "settings"].includes(tabPart)) {
 		activeTab = tabPart;
 		if (tabPart === "settings" && !settingsLoaded && !settingsLoading) {
 			loadSettings();
@@ -385,13 +393,15 @@ async function bootstrapData() {
 		r2Enabled = status.r2;
 		staticPosts = sPosts;
 		if (d1Enabled) {
-			const [pList, mList, imgRes] = await Promise.all([
+			const [pList, mList, cList, imgRes] = await Promise.all([
 				listD1Posts().catch(() => []),
 				listD1Moments().catch(() => []),
+				listAllD1Comments().catch(() => []),
 				listR2Images().catch(() => ({ r2: false, images: [] })),
 			]);
 			d1Posts = pList;
 			moments = mList;
+			comments = cList;
 			images = imgRes.images;
 			if (imgRes.r2) r2Enabled = true;
 		}
@@ -870,6 +880,41 @@ async function removeMoment(m: D1Moment) {
 	}
 }
 
+// ── Comments Actions ──────────────────────────────────────────
+async function removeCommentItem(c: D1Comment) {
+	if (!confirm(`确定删除 ${c.nick} 的这条评论吗？`)) return;
+	try {
+		await deleteD1Comment(c.id);
+		comments = comments.filter((x) => x.id !== c.id);
+		notify("评论已删除", "info");
+	} catch (err) {
+		notify(`删除失败：${err instanceof Error ? err.message : String(err)}`, "err");
+	}
+}
+
+async function sendCommentReply(c: D1Comment) {
+	if (!replyCommentText.trim()) return;
+	sendingReply = true;
+	try {
+		await replyD1Comment({
+			path: c.path,
+			nick: siteInfo.authorName || "WWPPL",
+			qq: "3057067320",
+			content: replyCommentText.trim(),
+			replyTo: c.id,
+			replyNick: c.nick,
+		});
+		replyCommentText = "";
+		replyingCommentId = "";
+		comments = await listAllD1Comments();
+		notify("已回复评论 ✓");
+	} catch (err) {
+		notify(`回复失败：${err instanceof Error ? err.message : String(err)}`, "err");
+	} finally {
+		sendingReply = false;
+	}
+}
+
 // ── Media Actions ─────────────────────────────────────────────
 async function handleMediaUpload(files: FileList | File[]) {
 	const arr = Array.from(files).filter((f) => f.type.startsWith("image/"));
@@ -1210,6 +1255,11 @@ const legacyLinks = [
 					<span>朋友圈</span>
 					{#if moments.length > 0}<em class="st-count">{moments.length}</em>{/if}
 				</button>
+				<button type="button" class="st-nav-item" class:active={activeTab === "comments"} onclick={() => switchTab("comments")}>
+					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+					<span>评论</span>
+					{#if comments.length > 0}<em class="st-count">{comments.length}</em>{/if}
+				</button>
 				<button type="button" class="st-nav-item" class:active={activeTab === "media"} onclick={() => switchTab("media")}>
 					<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
 					<span>图床</span>
@@ -1249,7 +1299,7 @@ const legacyLinks = [
 			<header class="st-mobile-bar">
 				<button type="button" class="st-icon-btn" aria-label="菜单" onclick={() => (mobileNavOpen = true)}>☰</button>
 				<span class="st-mobile-title">
-					{activeTab === "home" ? "概览" : activeTab === "posts" ? "文章写作" : activeTab === "tags" ? "标签与分类" : activeTab === "moments" ? "朋友圈" : activeTab === "media" ? "R2 图床" : "站点设置"}
+					{activeTab === "home" ? "概览" : activeTab === "posts" ? "文章写作" : activeTab === "tags" ? "标签与分类" : activeTab === "moments" ? "朋友圈" : activeTab === "comments" ? "全站评论" : activeTab === "media" ? "R2 图床" : "站点设置"}
 				</span>
 				<button type="button" class="st-btn st-btn-sm st-btn-primary" onclick={() => newPost()}>+ 写文章</button>
 			</header>
@@ -1794,7 +1844,65 @@ const legacyLinks = [
 					</section>
 				</div>
 
-			<!-- ==================== TAB 5: R2 图床 ==================== -->
+			<!-- ==================== TAB 5: 评论管理 ==================== -->
+			{:else if activeTab === "comments"}
+				<div class="st-page st-narrow">
+					<div class="st-hero-head">
+						<div>
+							<h1 class="st-h1">全站评论管理</h1>
+							<p class="st-sub">汇总文章与留言板的全部评论（共 {comments.length} 条），支持直接回复或一键删除。</p>
+						</div>
+					</div>
+
+					<section class="st-card">
+						{#if comments.length === 0}
+							<p class="st-empty">还没有收到评论。</p>
+						{:else}
+							<div class="st-moments-list">
+								{#each comments as c}
+									<article class="st-moment-item">
+										<div class="st-moment-head">
+											<div class="st-row-gap">
+												<strong style="font-size: 0.88rem;">{c.nick}</strong>
+												<a href={c.path === "/" ? "/" : `${c.path}/`} target="_blank" rel="noopener" class="st-src-badge" style="text-decoration:none;">
+													{c.path} ↗
+												</a>
+												<span class="st-list-meta">{new Date(c.created).toLocaleString("zh-CN", { hour12: false }).slice(0, 16)}</span>
+											</div>
+											<div class="st-row-gap">
+												<button type="button" class="st-link-btn" onclick={() => {
+													replyingCommentId = replyingCommentId === c.id ? "" : c.id;
+													replyCommentText = "";
+												}}>回复</button>
+												<button type="button" class="st-link-danger" onclick={() => removeCommentItem(c)}>删除</button>
+											</div>
+										</div>
+										<p class="st-moment-text">
+											{#if c.replyNick}<span style="color: var(--st-accent); font-weight: 600; margin-right: 0.35rem;">@{c.replyNick}</span>{/if}{c.content}
+										</p>
+										{#if replyingCommentId === c.id}
+											<div class="st-row-gap" style="margin-top: 0.6rem;">
+												<input
+													type="text"
+													class="st-input st-input-sm"
+													style="flex: 1;"
+													bind:value={replyCommentText}
+													placeholder={`回复 @${c.nick}…`}
+													onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); sendCommentReply(c); } }}
+												/>
+												<button type="button" class="st-btn st-btn-primary st-btn-sm" disabled={sendingReply || !replyCommentText.trim()} onclick={() => sendCommentReply(c)}>
+													{sendingReply ? "发送中…" : "发送"}
+												</button>
+											</div>
+										{/if}
+									</article>
+								{/each}
+							</div>
+						{/if}
+					</section>
+				</div>
+
+			<!-- ==================== TAB 6: R2 图床 ==================== -->
 			{:else if activeTab === "media"}
 				<div
 					class="st-page"

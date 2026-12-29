@@ -10,8 +10,8 @@ export const musicPlayerConfig: MusicPlayerConfig = {
 	// 是否在导航栏显示音乐播放器入口
 	showInNavbar: true,
 
-	// 是否显示迷你播放器
-	showMiniPlayer: true,
+	// 是否显示迷你播放器（侧边栏已有完整音乐卡片，关闭左下角悬浮球避免双播放器重复与遮挡）
+	showMiniPlayer: false,
 
 	// 使用方式：只用 'local'（读下面的 local.playlist）
 	// ⚠️ 2026-10-01 站长要求「音乐只要 music.json 那一套」：主题原有的

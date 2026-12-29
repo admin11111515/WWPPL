@@ -37,6 +37,7 @@ function toSelfHostedMeting(u?: string): string | undefined {
 function normalizeItem(item: MusicItem): MusicItem {
 	return {
 		...item,
+		cover: toSelfHostedMeting(item.cover) || item.cover,
 		url: toSelfHostedMeting(item.url) || item.url,
 		lrc: toSelfHostedMeting(item.lrc),
 	};

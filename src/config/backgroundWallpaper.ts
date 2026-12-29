@@ -66,25 +66,17 @@ export const backgroundWallpaper: BackgroundWallpaperConfig = {
 	 * ],
 	 */
 	src: {
-		// 桌面背景图片（支持单张或多张随机）
-		// desktop: "assets/images/DesktopWallpaper/d1.avif",
+		// 使用本站自有日系温暖插画作固定背景，彻底脱离第三方随机图 t.alcy.cc，画风统一且秒开
 		desktop: [
-			"https://t.alcy.cc/pc",
-			// "assets/images/DesktopWallpaper/d1.avif",
-			// "assets/images/DesktopWallpaper/d2.avif",
-			// "assets/images/DesktopWallpaper/d3.avif",
-			// "assets/images/DesktopWallpaper/d4.avif",
-			// "assets/images/DesktopWallpaper/d5.avif",
-			// "assets/images/DesktopWallpaper/d6.avif",
+			"/images/about-hero.webp",
+			"/images/covers/life-weekend-at-the-sea.webp",
+			"/images/covers/tech-cleaning-up-performance-issues.webp",
 		],
-		// 移动背景图片（支持单张或多张随机）
-		// mobile: "assets/images/MobileWallpaper/m1.avif",
-		mobile: ["https://t.alcy.cc/mp"],
-		// 背景视频播放地址
-		// 支持单个视频路径（字符串）或多个视频循环（数组）
-		// 支持远程视频URL，本地视频请放在 public/assets/videos/ 目录下
-		// playerUrl: "/assets/videos/firefly.mp4",
-		playerUrl: "/assets/videos/telephone.mp4",
+		mobile: [
+			"/images/about-hero.webp",
+			"/images/covers/life-weekend-at-the-sea.webp",
+		],
+		playerUrl: "",
 	},
 	// 主图加载失败时的降级链（三级：随机图 → Bing 每日壁纸 → 仓库自带图），
 	// 具体说明见文件顶部。正常运行完全看不到它，只有 <img> 报 error 才会往下走。

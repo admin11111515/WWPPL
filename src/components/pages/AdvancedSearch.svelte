@@ -39,6 +39,39 @@ const fakeResult: SearchResult[] = [
 	},
 ];
 
+// --- D1 实时文章搜索融合（让 D1 秒发文章也能被站内搜索搜到） ---
+let d1PostsCache: any[] | null = null;
+const searchD1Posts = async (q: string): Promise<SearchResult[]> => {
+	try {
+		if (!d1PostsCache) {
+			const res = await fetch("/api/d1/posts");
+			if (res.ok) {
+				const data = await res.json();
+				d1PostsCache = data?.enabled && Array.isArray(data.posts) ? data.posts : [];
+			} else {
+				d1PostsCache = [];
+			}
+		}
+		const lower = q.trim().toLowerCase();
+		if (!lower || !d1PostsCache.length) return [];
+		return d1PostsCache
+			.filter((p) => {
+				const hay = `${p.title || ""} ${p.description || ""} ${p.content || ""} ${p.category || ""} ${(p.tags || []).join(" ")}`.toLowerCase();
+				return hay.includes(lower);
+			})
+			.map((p) => {
+				const plain = String(p.description || p.content || "").replace(/[#>*`!\[\]()]/g, "").slice(0, 140);
+				return {
+					url: `/posts/${encodeURIComponent(p.slug)}/`,
+					meta: { title: p.title || p.slug },
+					excerpt: plain,
+				} as SearchResult;
+			});
+	} catch {
+		return [];
+	}
+};
+
 // --- Core Search Logic ---
 const search = async () => {
 	if (!initialized || !keyword.trim()) {
@@ -48,19 +81,24 @@ const search = async () => {
 	isSearching = true;
 
 	try {
+		const d1Matches = await searchD1Posts(keyword);
 		if (import.meta.env.PROD && window.pagefind) {
 			const response = await window.pagefind.search(keyword);
 			const rawResults = await Promise.all(
 				response.results.map((item) => item.data()),
 			);
-			results = rawResults;
+			const seen = new Set(rawResults.map((r) => r.url.replace(/\/+$/, "")));
+			const uniqueD1 = d1Matches.filter((r) => !seen.has(r.url.replace(/\/+$/, "")));
+			results = [...uniqueD1, ...rawResults];
 		} else if (import.meta.env.DEV) {
-			// 开发模式下的模拟结果
-			results = fakeResult.filter(
+			const localMock = fakeResult.filter(
 				(item) =>
 					item.excerpt.toLowerCase().includes(keyword.toLowerCase()) ||
 					item.meta.title.toLowerCase().includes(keyword.toLowerCase()),
 			);
+			results = [...d1Matches, ...localMock];
+		} else {
+			results = d1Matches;
 		}
 	} catch (error) {
 		console.error("Search error:", error);

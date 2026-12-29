@@ -136,6 +136,19 @@ export async function getD1PostBySlug(env, slug, includeDraft = false) {
 	return normalizePostRow(row);
 }
 
+export async function listPublishedD1Posts(env, limit = 30) {
+	if (!env?.DB) return [];
+	await ensureSchema(env.DB);
+	const { results } = await env.DB.prepare(
+		"SELECT * FROM posts WHERE draft = 0 ORDER BY published DESC LIMIT ?",
+	)
+		.bind(limit)
+		.all();
+	return (results || []).map(normalizePostRow);
+}
+
+const commentCooldown = new Map();
+
 export async function handleD1Api(request, env) {
 	const url = new URL(request.url);
 	const subpath = url.pathname.replace(/^\/api\/d1\/?/, "").replace(/\/+$/, "");
@@ -527,10 +540,31 @@ export async function handleD1Api(request, env) {
 			: decodeURIComponent(subpath.slice("comments/".length));
 
 		if (method === "GET") {
+			const isAdmin = await verifySession(request, env);
+			const allMode = url.searchParams.get("all") === "1";
+			if (allMode) {
+				if (!isAdmin) return json({ error: "unauthorized" }, 401);
+				const { results } = await env.DB.prepare(
+					"SELECT id, path, nick, qq, website, content, reply_to, reply_nick, is_admin, created FROM comments ORDER BY created DESC LIMIT 120",
+				).all();
+				const list = (results || []).map((r) => ({
+					id: r.id,
+					path: r.path,
+					nick: r.nick,
+					qq: r.qq || "",
+					website: r.website || "",
+					content: r.content,
+					replyTo: r.reply_to || "",
+					replyNick: r.reply_nick || "",
+					isAdmin: Boolean(r.is_admin),
+					created: r.created,
+				}));
+				return json({ enabled: true, isAdmin: true, comments: list });
+			}
+
 			const pagePath = (url.searchParams.get("path") || "/")
 				.trim()
 				.replace(/\/+$/, "") || "/";
-			const isAdmin = await verifySession(request, env);
 			const { results } = await env.DB.prepare(
 				"SELECT id, path, nick, qq, website, content, reply_to, reply_nick, is_admin, created FROM comments WHERE path = ? ORDER BY created DESC LIMIT 200",
 			)
@@ -568,6 +602,21 @@ export async function handleD1Api(request, env) {
 			} catch {
 				return json({ error: "请求体不是合法 JSON" }, 400);
 			}
+			// 蜜罐防机器人：隐藏字段有值直接拦截
+			if (body.hp && String(body.hp).trim() !== "") {
+				return json({ error: "请求被拒绝" }, 400);
+			}
+			const hasAdminSession = await verifySession(request, env);
+			if (!hasAdminSession) {
+				const ip = request.headers.get("CF-Connecting-IP") || "anon";
+				const lastAt = commentCooldown.get(ip) || 0;
+				const nowMs = Date.now();
+				if (nowMs - lastAt < 10000) {
+					return json({ error: "发言太快了，请 10 秒后再试" }, 429);
+				}
+				commentCooldown.set(ip, nowMs);
+				if (commentCooldown.size > 500) commentCooldown.clear();
+			}
 			const pagePath = String(body.path || "/")
 				.trim()
 				.replace(/\/+$/, "") || "/";
@@ -593,7 +642,6 @@ export async function handleD1Api(request, env) {
 
 			const replyTo = String(body.replyTo || "").trim().slice(0, 64);
 			const replyNick = String(body.replyNick || "").trim().slice(0, 30);
-			const hasAdminSession = await verifySession(request, env);
 			const isAdmin = hasAdminSession && Boolean(body.asAdmin) ? 1 : 0;
 			const id = `c_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 			const created = new Date().toISOString();

@@ -14,7 +14,7 @@ import { onRequest as login } from "../functions/api/auth/login.js";
 import { onRequest as logout } from "../functions/api/auth/logout.js";
 import { onRequest as status } from "../functions/api/auth/status.js";
 import { onRequest as contributions } from "../functions/api/contributions.js";
-import { getD1PostBySlug, handleD1Api } from "../functions/api/d1.js";
+import { getD1PostBySlug, handleD1Api, listPublishedD1Posts } from "../functions/api/d1.js";
 import { onRequest as githubProxy } from "../functions/api/github/[[path]].js";
 import { onRequest as meting } from "../functions/api/meting.js";
 import { onRequest as weather } from "../functions/api/weather.js";
@@ -250,6 +250,40 @@ export default {
 		}
 
 		const response = await env.ASSETS.fetch(request);
+
+		// 动态将 Cloudflare D1 新文章合并进 /rss.xml，避免 RSS 订阅漏掉秒发文章
+		if (pathname === "/rss.xml" && response.ok && env?.DB) {
+			try {
+				const d1Posts = await listPublishedD1Posts(env, 25);
+				if (d1Posts.length > 0) {
+					let xml = await response.text();
+					const origin = new URL(request.url).origin;
+					const itemsXml = d1Posts
+						.filter((p) => !xml.includes(`/posts/${p.slug}/`))
+						.map((p) => {
+							const link = `${origin}/posts/${encodeURIComponent(p.slug)}/`;
+							const pub = new Date(p.published || Date.now()).toUTCString();
+							return `<item><title>${escapeHtml(p.title)}</title><link>${link}</link><guid isPermaLink="true">${link}</guid><description>${escapeHtml(p.description || p.title)}</description><pubDate>${pub}</pubDate></item>`;
+						})
+						.join("");
+					if (itemsXml) {
+						xml = xml.includes("<item>")
+							? xml.replace("<item>", `${itemsXml}<item>`)
+							: xml.replace("</channel>", `${itemsXml}</channel>`);
+					}
+					return new Response(xml, {
+						status: 200,
+						headers: {
+							"Content-Type": "application/xml; charset=utf-8",
+							"Cache-Control": "public, max-age=300",
+						},
+					});
+				}
+			} catch {
+				// 失败直接返回静态 RSS
+			}
+		}
+
 		if (response.status === 404) {
 			// 新发在 Cloudflare D1 的文章：静态层 404 时直接套用全站主题壳子实时渲染
 			if (pathname.startsWith("/posts/") && env?.DB) {

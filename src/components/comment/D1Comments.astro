@@ -9,6 +9,7 @@ const normPath = path.replace(/\/+$/, "") || "/";
 
 <div class="d1-comments" data-d1-comments data-path={normPath}>
   <form class="d1c-form" data-d1c-form>
+    <input type="text" name="hp" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0;pointer-events:none" aria-hidden="true" />
     <div class="d1c-reply-bar hidden" data-d1c-reply-bar>
       <span>正在回复 <b data-d1c-reply-nick></b></span>
       <button type="button" class="d1c-cancel-reply" data-d1c-cancel-reply>取消</button>
@@ -420,11 +421,11 @@ const normPath = path.replace(/\/+$/, "") || "/";
         if (statusEl) statusEl.textContent = "";
 
         try {
-          const asAdmin = Boolean(isAdmin && asAdminCheck?.checked);
+          const hp = form?.querySelector<HTMLInputElement>('input[name="hp"]')?.value || "";
           const r = await fetch("/api/d1/comments", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ path, nick, qq, website, content, replyTo, replyNick, asAdmin }),
+            body: JSON.stringify({ path, nick, qq, website, content, replyTo, replyNick, hp }),
           });
           const data = await r.json();
           if (!r.ok || !data.ok) throw new Error(data.error || `HTTP ${r.status}`);

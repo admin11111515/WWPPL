@@ -469,3 +469,42 @@ export function buildMarkdownWithFrontmatter(post: {
 	lines.push("---", "");
 	return `${lines.join("\n")}${post.content.trimStart()}\n`;
 }
+
+
+// ── D1 Comments (Admin Moderation) ────────────────────────────
+export interface D1Comment {
+	id: string;
+	path: string;
+	nick: string;
+	qq: string;
+	website: string;
+	content: string;
+	replyTo: string;
+	replyNick: string;
+	isAdmin: boolean;
+	created: string;
+}
+
+export async function listAllD1Comments(): Promise<D1Comment[]> {
+	const data = await reqJson<{ comments?: D1Comment[] }>("/api/d1/comments?all=1");
+	return Array.isArray(data.comments) ? data.comments : [];
+}
+
+export async function deleteD1Comment(id: string): Promise<void> {
+	await reqJson(`/api/d1/comments/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function replyD1Comment(payload: {
+	path: string;
+	nick: string;
+	qq?: string;
+	content: string;
+	replyTo: string;
+	replyNick: string;
+}): Promise<void> {
+	await reqJson("/api/d1/comments", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(payload),
+	});
+}

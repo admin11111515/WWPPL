@@ -189,6 +189,40 @@ async function handleSong(id) {
 	}
 }
 
+async function handlePic(id) {
+	// 通过国内映射或网易云封面直链返回 302（30 天长缓存）
+	const mirrors = [
+		`https://api.injahow.cn/meting/?server=netease&type=pic&id=${encodeURIComponent(id)}`,
+		`https://api.qijieya.cn/meting/?server=netease&type=pic&id=${encodeURIComponent(id)}`,
+	];
+	for (const m of mirrors) {
+		try {
+			const res = await fetch(m, {
+				redirect: "manual",
+				headers: { "User-Agent": NETEASE_HEADERS["User-Agent"] },
+			});
+			const loc = toHttps(res.headers.get("Location") || "");
+			if (loc && /^https?:\/\//i.test(loc)) {
+				return new Response(null, {
+					status: 302,
+					headers: {
+						Location: loc,
+						"Cache-Control": "public, max-age=2592000",
+						"Access-Control-Allow-Origin": "*",
+					},
+				});
+			}
+		} catch {}
+	}
+	return new Response(null, {
+		status: 302,
+		headers: {
+			Location: "/favicon/favicon-light-128.png",
+			"Cache-Control": "public, max-age=3600",
+		},
+	});
+}
+
 export async function onRequest(context) {
 	const { request } = context;
 	const url = new URL(request.url);
@@ -204,11 +238,13 @@ export async function onRequest(context) {
 			return handleUrl(id);
 		case "lrc":
 			return handleLrc(id);
+		case "pic":
+			return handlePic(id);
 		case "playlist":
 			return handlePlaylist(id);
 		case "song":
 			return handleSong(id);
 		default:
-			return jsonRes({ error: "不支持的 type 参数（仅支持 url/lrc/playlist/song）" }, 400, 60);
+			return jsonRes({ error: "不支持的 type 参数（仅支持 url/lrc/pic/playlist/song）" }, 400, 60);
 	}
 }
