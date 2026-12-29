@@ -27,9 +27,26 @@ interface MusicDataFile {
 const raw = musicData as unknown as MusicItem[] | MusicDataFile;
 const isArrayForm = Array.isArray(raw);
 
-const musicList: MusicItem[] = isArrayForm
+// 将第三方公共 Meting 节点（如 api.injahow.cn）自动切到本站自建的 Cloudflare Worker /api/meting，
+// 彻底摆脱公共节点限流与不稳定。
+const PUBLIC_METING_RE = /^https?:\/\/[^/]+\/meting\/?\?/i;
+function toSelfHostedMeting(u?: string): string | undefined {
+	if (!u) return u;
+	return PUBLIC_METING_RE.test(u) ? u.replace(PUBLIC_METING_RE, "/api/meting?") : u;
+}
+function normalizeItem(item: MusicItem): MusicItem {
+	return {
+		...item,
+		url: toSelfHostedMeting(item.url) || item.url,
+		lrc: toSelfHostedMeting(item.lrc),
+	};
+}
+
+const rawList: MusicItem[] = isArrayForm
 	? (raw as MusicItem[])
 	: (raw as MusicDataFile).songs || [];
+
+const musicList: MusicItem[] = rawList.map(normalizeItem);
 
 export { musicList };
 
@@ -37,6 +54,10 @@ export const playlistCounts: Record<string, number> = isArrayForm
 	? {}
 	: (raw as MusicDataFile).playlistCounts || {};
 
-export const playlistSongs: Record<string, MusicItem[]> = isArrayForm
+const rawPlaylistSongs: Record<string, MusicItem[]> = isArrayForm
 	? {}
 	: (raw as MusicDataFile).playlistSongs || {};
+
+export const playlistSongs: Record<string, MusicItem[]> = Object.fromEntries(
+	Object.entries(rawPlaylistSongs).map(([k, list]) => [k, (list || []).map(normalizeItem)]),
+);

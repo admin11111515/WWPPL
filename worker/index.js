@@ -16,6 +16,8 @@ import { onRequest as status } from "../functions/api/auth/status.js";
 import { onRequest as contributions } from "../functions/api/contributions.js";
 import { getD1PostBySlug, handleD1Api } from "../functions/api/d1.js";
 import { onRequest as githubProxy } from "../functions/api/github/[[path]].js";
+import { onRequest as meting } from "../functions/api/meting.js";
+import { onRequest as weather } from "../functions/api/weather.js";
 
 /** 需要服务端处理的接口 —— 精确路径，一一对应 */
 const API_ROUTES = {
@@ -23,6 +25,9 @@ const API_ROUTES = {
 	"/api/auth/logout": logout,
 	"/api/auth/status": status,
 	"/api/contributions": contributions,
+	"/api/weather": weather,
+	"/api/meting": meting,
+	"/api/meting/": meting,
 };
 
 const GITHUB_PREFIX = "/api/github";

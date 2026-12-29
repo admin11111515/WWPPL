@@ -600,14 +600,9 @@ const COLLAPSED_HEIGHT = "9rem";
 		const CACHE_KEY = container.dataset.cacheKey || "weather_data_cache";
 		const CACHE_DURATION = Number(container.dataset.cacheDuration) || 3 * 60 * 60 * 1000;
 		const extended = container.dataset.extended !== "false";
-		// 天气数据有两个来源，主挂了立刻换备：
-		//   ① 主：uapis.cn —— 中文天气描述 + 空气质量 + 按访客 IP 自动定位，但按月记额度（见下面）。
-		//   ② 备：IP 定位（ipwho.is / api.ipapi.is 轮着试，哪家先成用哪家）+ open-meteo.com 取天气。
-		//      三家都免 key、都返回 `Access-Control-Allow-Origin: *`，实测 200 / 0.6~2.7s。
-		//      open-meteo 只认经纬度、不做 IP 定位，所以要先把访客 IP 换成坐标；
-		//      定位结果存 30 天，之后就只剩 open-meteo 一个请求。
-		//      代价：备源没有 AQI，也拿不到中文城市名（显示 ipwho.is 给的英文地名）。
-		const API_URL = "https://uapis.cn/api/v1/misc/weather?";
+		// 天气数据优先走本站自建 Worker 接口 /api/weather（Cloudflare 原生 request.cf 定位 + Open-Meteo + 30 分钟边缘缓存），
+		// 彻底摆脱第三方 uapis.cn 的月度积分上限；仅当自建接口异常时再回退浏览器直连 Open-Meteo。
+		const API_URL = "/api/weather?";
 		const OM_URL = "https://api.open-meteo.com/v1/forecast";
 
 		// 单次请求超时 3.5 秒。三个环节（主源 / 定位 / 备源天气）加起来最坏 ~10 秒，
