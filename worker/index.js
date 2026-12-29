@@ -176,6 +176,57 @@ function renderD1PostHtml(post) {
 </html>`;
 }
 
+/**
+ * 优先复用 Astro 构建出的全站主题壳子页（/posts/live/index.html），
+ * 把 D1 文章的真实标题、摘要、日期、字数与正文 JSON 替换进去。
+ * 这样秒发文章拥有与静态文章 100% 一致的导航栏、壁纸、侧边栏、字体与排版。
+ */
+async function renderD1PostResponse(request, env, post) {
+	const title = escapeHtml(post.title);
+	const desc = escapeHtml(post.description || post.title);
+	const dateStr = escapeHtml(String(post.published || "").slice(0, 10));
+	const words = String(post.content || "").replace(/\s+/g, "").length;
+	const minutes = Math.max(1, Math.round(words / 300));
+	const postJson = JSON.stringify(post).replace(/</g, "\\u003c");
+
+	try {
+		const tplRes = await env.ASSETS.fetch(
+			new URL("/posts/live/index.html", request.url).toString(),
+		);
+		if (tplRes.ok) {
+			let html = await tplRes.text();
+			html = html
+				.replaceAll("__D1_TITLE__", title)
+				.replaceAll("__D1_DESC__", desc)
+				.replaceAll("__D1_DATE__", dateStr)
+				.replaceAll("__D1_WORDS__", String(words))
+				.replaceAll("2026-01-01", dateStr)
+				.replaceAll("0 字", `${words} 字`)
+				.replaceAll("1 分钟", `${minutes} 分钟`)
+				.replace("__D1_POST_JSON__", postJson);
+			return new Response(html, {
+				status: 200,
+				headers: {
+					"Content-Type": "text/html; charset=utf-8",
+					"Cache-Control": post.draft ? "no-store" : "public, max-age=15",
+					"X-Content-Type-Options": "nosniff",
+				},
+			});
+		}
+	} catch {
+		// 模板不存在时退回下方简洁版兜底
+	}
+
+	return new Response(renderD1PostHtml(post), {
+		status: 200,
+		headers: {
+			"Content-Type": "text/html; charset=utf-8",
+			"Cache-Control": post.draft ? "no-store" : "public, max-age=15",
+			"X-Content-Type-Options": "nosniff",
+		},
+	});
+}
+
 async function notFoundPage(request, env) {
 	const page = await env.ASSETS.fetch(new URL("/404.html", request.url).toString());
 	if (page.ok) {
@@ -195,23 +246,16 @@ export default {
 
 		const response = await env.ASSETS.fetch(request);
 		if (response.status === 404) {
-			// 新发在 Cloudflare D1 的文章：静态层 404 时直接查 D1 实时渲染（免等重建）
+			// 新发在 Cloudflare D1 的文章：静态层 404 时直接套用全站主题壳子实时渲染
 			if (pathname.startsWith("/posts/") && env?.DB) {
 				const slug = decodeURIComponent(
 					pathname.replace(/^\/posts\//, "").replace(/\/+$/, ""),
 				);
-				if (slug) {
+				if (slug && slug !== "live") {
 					const authed = await verifySession(request, env);
 					const post = await getD1PostBySlug(env, slug, authed);
 					if (post) {
-						return new Response(renderD1PostHtml(post), {
-							status: 200,
-							headers: {
-								"Content-Type": "text/html; charset=utf-8",
-								"Cache-Control": post.draft ? "no-store" : "public, max-age=15",
-								"X-Content-Type-Options": "nosniff",
-							},
-						});
+						return renderD1PostResponse(request, env, post);
 					}
 				}
 			}

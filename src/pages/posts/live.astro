@@ -1,0 +1,212 @@
+---
+/**
+ * Cloudflare D1 秒发文章的全站样式壳子页（/posts/live/）
+ * ============================================================
+ * 当访客访问尚未静态构建的新文章 /posts/<slug>/ 时，worker/index.js 会拉取
+ * 本页的构建产物，把 D1 里的真实标题、日期、字数、封面与正文替换进来再返回。
+ * 这样秒发文章拥有与静态文章 **100% 一致** 的导航栏、壁纸 Banner、侧边栏、
+ * 筑紫A丸字体、暗黑模式与正文排版，零视觉落差。
+ */
+import MainGridLayout from "@layouts/MainGridLayout.astro";
+import { Icon } from "astro-icon/components";
+
+const bannerPostMeta = {
+	title: "__D1_TITLE__",
+	published: new Date("2026-01-01T00:00:00Z"),
+	words: 0,
+	minutes: 1,
+};
+---
+
+<MainGridLayout
+	title="__D1_TITLE__"
+	description="__D1_DESC__"
+	setOGTypeArticle={true}
+	postSlug="live"
+	bannerPostMeta={bannerPostMeta}
+	hasVisibleTitle={true}
+>
+	<div class="flex w-full rounded-(--radius-large) overflow-hidden relative mb-4">
+		<div
+			id="post-container"
+			class="card-base z-10 px-6 md:px-9 pt-6 pb-8 relative w-full"
+		>
+			<!-- 文章元信息 -->
+			<div class="flex flex-wrap items-center gap-3 mb-3 text-black/50 dark:text-white/50 text-sm transition onload-animation">
+				<span class="inline-flex items-center gap-1.5">
+					<Icon name="material-symbols:calendar-today-outline-rounded" class="text-base" />
+					<span id="d1-meta-date">__D1_DATE__</span>
+				</span>
+				<span id="d1-meta-cat-wrap" class="hidden inline-flex items-center gap-1.5">
+					<span>·</span>
+					<Icon name="material-symbols:book-2-outline-rounded" class="text-base" />
+					<span id="d1-meta-cat"></span>
+				</span>
+				<span class="inline-flex items-center gap-1.5">
+					<span>·</span>
+					<Icon name="material-symbols:notes-rounded" class="text-base" />
+					<span id="d1-meta-words">__D1_WORDS__ 字</span>
+				</span>
+				<span id="d1-meta-draft" class="hidden px-2 py-0.5 rounded-full text-xs bg-amber-500/15 text-amber-600 dark:text-amber-300 font-medium">
+					草稿预览
+				</span>
+				<a
+					id="d1-edit-link"
+					href="/admin/posts/"
+					class="ml-auto text-xs text-(--primary) hover:underline hidden"
+				>
+					编辑此文 →
+				</a>
+			</div>
+
+			<!-- 标题 -->
+			<div class="relative onload-animation">
+				<h1
+					id="d1-post-title"
+					class="transition w-full block font-bold mb-4 text-3xl md:text-[2.25rem]/[2.75rem] text-black/90 dark:text-white/90"
+				>
+					__D1_TITLE__
+				</h1>
+			</div>
+
+			<!-- 标签 -->
+			<div id="d1-meta-tags" class="flex flex-wrap gap-2 mb-5 hidden"></div>
+
+			<!-- 封面（有图才显示，加载失败自动隐藏不露裂图） -->
+			<div id="d1-cover-wrap" class="mb-6 rounded-xl overflow-hidden hidden">
+				<img
+					id="d1-cover-img"
+					src=""
+					alt="__D1_TITLE__"
+					class="w-full max-h-[460px] object-cover"
+					loading="eager"
+				/>
+			</div>
+
+			<div class="border-(--line-divider) border-dashed border-b mb-6"></div>
+
+			<!-- 正文（使用本站完全一致的 prose + markdown-content 样式） -->
+			<article
+				id="d1-live-body"
+				class="prose dark:prose-invert prose-base !max-w-none custom-md markdown-content mb-8"
+			></article>
+
+			<div class="pt-4 border-t border-(--line-divider) flex items-center justify-between text-sm">
+				<a href="/" class="text-(--primary) hover:underline">← 返回首页</a>
+				<a href="/archive/" class="text-50 hover:text-(--primary)">查看全部归档</a>
+			</div>
+		</div>
+	</div>
+
+	<script id="d1-post-data" type="application/json">__D1_POST_JSON__</script>
+	<script is:inline>
+		(function () {
+			function renderLivePost() {
+				var el = document.getElementById("d1-post-data");
+				if (!el) return;
+				var rawText = (el.textContent || "").trim();
+				if (!rawText || rawText === "__D1_POST_JSON__") return;
+				var post;
+				try {
+					post = JSON.parse(rawText);
+				} catch (e) {
+					return;
+				}
+
+				// 标题与 Banner 文本同步
+				var titleEl = document.getElementById("d1-post-title");
+				if (titleEl && post.title) titleEl.textContent = post.title;
+				var bannerTitle = document.querySelector(".banner-post-title");
+				if (bannerTitle && post.title) bannerTitle.textContent = post.title;
+
+				// 分类
+				if (post.category) {
+					var catWrap = document.getElementById("d1-meta-cat-wrap");
+					var catEl = document.getElementById("d1-meta-cat");
+					if (catEl) catEl.textContent = post.category;
+					if (catWrap) catWrap.classList.remove("hidden");
+				}
+
+				// 草稿标记
+				if (post.draft) {
+					var draftEl = document.getElementById("d1-meta-draft");
+					if (draftEl) draftEl.classList.remove("hidden");
+				}
+
+				// 标签
+				if (Array.isArray(post.tags) && post.tags.length > 0) {
+					var tagsWrap = document.getElementById("d1-meta-tags");
+					if (tagsWrap) {
+						tagsWrap.innerHTML = "";
+						post.tags.forEach(function (t) {
+							var span = document.createElement("span");
+							span.className = "px-2.5 py-0.5 rounded-lg text-xs bg-(--btn-regular-bg) text-(--btn-content)";
+							span.textContent = "#" + t;
+							tagsWrap.appendChild(span);
+						});
+						tagsWrap.classList.remove("hidden");
+					}
+				}
+
+				// 封面（加载失败自动隐藏，绝不露出裂图图标）
+				if (post.image) {
+					var coverWrap = document.getElementById("d1-cover-wrap");
+					var coverImg = document.getElementById("d1-cover-img");
+					if (coverWrap && coverImg) {
+						coverImg.onerror = function () {
+							coverWrap.classList.add("hidden");
+						};
+						coverImg.src = post.image;
+						coverImg.alt = post.title || "";
+						coverWrap.classList.remove("hidden");
+					}
+				}
+
+				// 登录站长显示「编辑此文」快捷链接
+				if (post.slug) {
+					var editLink = document.getElementById("d1-edit-link");
+					if (editLink) {
+						editLink.href = "/admin/posts/?edit=" + encodeURIComponent(post.slug);
+						if (localStorage.getItem("wb-admin-authed") === "1") {
+							editLink.classList.remove("hidden");
+						}
+					}
+				}
+
+				// 渲染 Markdown 正文
+				var bodyEl = document.getElementById("d1-live-body");
+				if (!bodyEl) return;
+				var md = String(post.content || "");
+				function fallbackRender(src) {
+					return src
+						.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+						.replace(/^### (.+)$/gm, "<h3>$1</h3>")
+						.replace(/^## (.+)$/gm, "<h2>$1</h2>")
+						.replace(/^# (.+)$/gm, "<h1>$1</h1>")
+						.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<img src="$2" alt="$1" />')
+						.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+						.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+						.replace(/\n\n/g, "</p><p>");
+				}
+				function paint() {
+					if (window.marked) {
+						bodyEl.innerHTML = window.marked.parse(md);
+					} else {
+						bodyEl.innerHTML = "<p>" + fallbackRender(md) + "</p>";
+					}
+				}
+				if (window.marked) {
+					paint();
+				} else {
+					var s = document.createElement("script");
+					s.src = "https://cdn.jsdelivr.net/npm/marked/marked.min.js";
+					s.onload = paint;
+					s.onerror = paint;
+					document.head.appendChild(s);
+				}
+			}
+
+			renderLivePost();
+		})();
+	</script>
+</MainGridLayout>

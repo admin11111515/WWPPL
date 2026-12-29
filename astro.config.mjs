@@ -206,7 +206,7 @@ export default defineConfig({
 				}
 				// 离线兜底页是断网时给访客看的临时页面，不是常态内容，
 				// 不应进入 sitemap（该页同时用 robots noindex 声明不收录）
-				if (pathname === "/offline/") {
+				if (pathname === "/offline/" || pathname === "/posts/live/") {
 					return false;
 				}
 				// 后台各页是站长自用界面，收录进搜索结果是纯粹的干扰，

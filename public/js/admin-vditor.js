@@ -336,10 +336,11 @@
 		});
 	}
 
-	// ── 4. Cloudflare D1 秒发模式 ──────────────────────────────
+	// ── 4. Cloudflare D1 秒发模式（简化为单一主按钮「发布文章」） ───
 	async function probeD1() {
 		var badge = $("d1-mode-badge");
 		var d1Btn = $("d1-publish-btn");
+		var repoBtn = $("save-btn");
 		try {
 			var res = await fetch("/api/d1/status");
 			var data = await res.json();
@@ -349,21 +350,125 @@
 		}
 		if (badge) {
 			if (d1Enabled) {
-				badge.textContent = "⚡ 秒发已就绪 (Cloudflare D1)";
+				badge.textContent = "⚡ 秒发已就绪";
 				badge.className = "meta-pill is-d1-on";
-				badge.title = "点击「秒发上线」无需等待 Cloudflare 重建，0 秒生效";
+				badge.title = "点击「发布文章」0 秒上线，图片同样秒传可见";
 			} else {
-				badge.textContent = "仓库模式（绑定 D1 可开启秒发）";
+				badge.textContent = "仓库模式";
 				badge.className = "meta-pill";
-				badge.title = "在 Cloudflare 控制台为 firefly Worker 绑定名为 DB 的 D1 数据库即可开启秒发";
 			}
 		}
 		if (d1Btn) {
+			d1Btn.textContent = "发布文章";
 			d1Btn.classList.toggle("hidden", !d1Enabled);
+		}
+		// 启用 D1 时把原来的「提交到仓库」弱化成次要按钮「备份到仓库」，避免两个主按钮让人纠结
+		if (repoBtn && d1Enabled) {
+			repoBtn.classList.remove("btn-primary");
+			repoBtn.classList.add("btn-ghost");
+			repoBtn.textContent = "备份到仓库";
+			repoBtn.title = "可选：同时写入一份 Markdown 到 GitHub 仓库备份";
 		}
 		if (d1Enabled) {
 			await loadD1PostFromQuery();
+			await renderD1PostsInSidebar();
 		}
+	}
+
+	async function renderD1PostsInSidebar() {
+		var listEl = $("post-list");
+		if (!listEl) return;
+		try {
+			var res = await fetch("/api/d1/posts?all=1");
+			if (!res.ok) return;
+			var data = await res.json();
+			d1PostsCache = Array.isArray(data.posts) ? data.posts : [];
+		} catch (e) {
+			return;
+		}
+		var existing = $("d1-sidebar-group");
+		if (existing) existing.remove();
+		if (!d1PostsCache.length) return;
+
+		var wrap = document.createElement("div");
+		wrap.id = "d1-sidebar-group";
+		wrap.style.cssText = "margin-bottom:0.75rem;padding-bottom:0.625rem;border-bottom:1px dashed var(--line-soft);";
+
+		var head = document.createElement("div");
+		head.style.cssText = "font-size:0.7rem;color:var(--text-3);margin:0 0 0.375rem 0.25rem;font-weight:600;";
+		head.textContent = "⚡ 在线文章（" + d1PostsCache.length + " 篇，改完秒生效）";
+		wrap.appendChild(head);
+
+		d1PostsCache.forEach(function (p) {
+			var row = document.createElement("div");
+			row.className = "post-item";
+			row.style.cssText = "display:flex;align-items:center;gap:0.5rem;padding:0.5rem 0.625rem;border-radius:0.5rem;border:1px solid var(--line-soft);margin-bottom:0.375rem;background:var(--card-bg-soft);";
+
+			var info = document.createElement("div");
+			info.style.cssText = "flex:1;min-width:0;cursor:pointer;";
+			info.innerHTML =
+				'<div style="font-size:0.8125rem;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
+				(p.draft ? '<span style="color:#d97706;margin-right:0.25rem;">[草稿]</span>' : "") +
+				String(p.title || p.slug).replace(/</g, "&lt;") +
+				'</div><div style="font-size:0.6875rem;color:var(--text-3);">' +
+				String(p.published || "").slice(0, 10) +
+				(p.category ? " · " + String(p.category).replace(/</g, "&lt;") : "") +
+				"</div>";
+			info.onclick = function () { fillFormWithD1Post(p); };
+
+			var viewA = document.createElement("a");
+			viewA.href = "/posts/" + encodeURIComponent(p.slug) + "/";
+			viewA.target = "_blank";
+			viewA.rel = "noopener";
+			viewA.className = "btn btn-ghost btn-sm";
+			viewA.textContent = "看";
+			viewA.title = "查看前台文章";
+
+			var delBtn = document.createElement("button");
+			delBtn.type = "button";
+			delBtn.className = "btn btn-ghost btn-sm";
+			delBtn.textContent = "删";
+			delBtn.title = "删除这篇在线文章";
+			delBtn.onclick = async function () {
+				if (!confirm("确定删除「" + (p.title || p.slug) + "」？")) return;
+				var r = await fetch("/api/d1/posts/" + encodeURIComponent(p.slug), { method: "DELETE" });
+				if (r.ok) {
+					global.toast?.("已删除 ✓", "ok");
+					renderD1PostsInSidebar();
+				} else {
+					global.toast?.("删除失败", "err");
+				}
+			};
+
+			row.appendChild(info);
+			row.appendChild(viewA);
+			row.appendChild(delBtn);
+			wrap.appendChild(row);
+		});
+
+		listEl.insertBefore(wrap, listEl.firstChild);
+	}
+
+	function fillFormWithD1Post(p) {
+		if ($("title-input")) $("title-input").value = p.title || "";
+		if ($("slug-input")) $("slug-input").value = p.slug || "";
+		if ($("category-input")) $("category-input").value = p.category || "";
+		if ($("tags-input")) $("tags-input").value = (p.tags || []).join(", ");
+		if ($("date-input")) $("date-input").value = String(p.published || "").slice(0, 10);
+		if ($("description-input")) $("description-input").value = p.description || "";
+		if ($("cover-input")) $("cover-input").value = p.image || "";
+		if ($("draft-input")) $("draft-input").checked = Boolean(p.draft);
+		setEditorValue(p.content || "");
+		updateMetaPills();
+		var viewBtn = $("view-post-btn");
+		if (viewBtn && p.slug) {
+			viewBtn.href = "/posts/" + p.slug + "/";
+			viewBtn.classList.remove("hidden");
+		}
+		var editBar = $("edit-bar");
+		if (editBar) editBar.classList.remove("hidden");
+		if (typeof global.refreshDerived === "function") global.refreshDerived();
+		global.toast?.("正在编辑：" + (p.title || p.slug), "ok");
 	}
 
 	async function savePostToD1() {
@@ -392,7 +497,7 @@
 		var draft = Boolean($("draft-input")?.checked);
 
 		var btn = $("d1-publish-btn");
-		if (btn) { btn.disabled = true; btn.textContent = "秒发中…"; }
+		if (btn) { btn.disabled = true; btn.textContent = "发布中…"; }
 		try {
 			var res = await fetch("/api/d1/posts", {
 				method: "POST",
@@ -411,7 +516,7 @@
 			});
 			var data = await res.json();
 			if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
-			global.toast?.(draft ? "已秒存为草稿 ✓" : "已秒发上线 ✓ 无需等待构建", "ok");
+			global.toast?.(draft ? "已存为草稿 ✓" : "已发布上线 ✓ 点右侧「查看前台」立刻看效果", "ok");
 			var viewBtn = $("view-post-btn");
 			if (viewBtn) {
 				viewBtn.href = "/posts/" + slug + "/";
@@ -421,10 +526,11 @@
 			if (editBar) editBar.classList.remove("hidden");
 			if (typeof global.clearDraft === "function") global.clearDraft();
 			if (typeof global.markClean === "function") global.markClean();
+			renderD1PostsInSidebar();
 		} catch (e) {
-			global.toast?.("秒发失败：" + e.message, "err");
+			global.toast?.("发布失败：" + e.message, "err");
 		} finally {
-			if (btn) { btn.disabled = false; btn.textContent = "⚡ 秒发上线"; }
+			if (btn) { btn.disabled = false; btn.textContent = "发布文章"; }
 		}
 	}
 
@@ -438,18 +544,7 @@
 			var data = await res.json();
 			var p = data && data.post;
 			if (!p) return;
-			if ($("title-input")) $("title-input").value = p.title || "";
-			if ($("slug-input")) $("slug-input").value = p.slug || "";
-			if ($("category-input")) $("category-input").value = p.category || "";
-			if ($("tags-input")) $("tags-input").value = (p.tags || []).join(", ");
-			if ($("date-input")) $("date-input").value = String(p.published || "").slice(0, 10);
-			if ($("description-input")) $("description-input").value = p.description || "";
-			if ($("cover-input")) $("cover-input").value = p.image || "";
-			if ($("draft-input")) $("draft-input").checked = Boolean(p.draft);
-			setEditorValue(p.content || "");
-			updateMetaPills();
-			if (typeof global.refreshDerived === "function") global.refreshDerived();
-			global.toast?.("已载入 D1 文章：" + p.title, "ok");
+			fillFormWithD1Post(p);
 		} catch (e) {}
 	}
 
