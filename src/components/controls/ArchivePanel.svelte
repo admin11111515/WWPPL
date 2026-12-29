@@ -253,18 +253,18 @@ onMount(async () => {
 				<a
 						href={postLink}
 						aria-label={post.data.title}
-						class="group btn-plain block! h-10 w-full rounded-lg hover:text-[initial]"
+						class="group btn-plain block! min-h-11 py-2 w-full rounded-lg hover:text-[initial]"
 				>
-					<div class="flex flex-row justify-start items-center h-full">
+					<div class="flex flex-row justify-start items-center min-h-7">
 						<!-- date -->
-						<div class="w-[15%] md:w-[10%] transition text-sm text-right text-50">
+						<div class="w-[15%] md:w-[10%] transition text-sm text-right text-50 tabular-nums shrink-0">
 							{formatDate(post.data.published)}
 						</div>
 
 						<!-- dot and line -->
-						<div class="w-[15%] md:w-[10%] relative dash-line h-full flex items-center">
+						<div class="w-[15%] md:w-[10%] relative dash-line self-stretch flex items-center shrink-0">
 							<div
-									class="transition-all mx-auto w-1 h-1 rounded group-hover:h-5
+									class="transition-all mx-auto w-1 h-1 rounded group-hover:h-4
                        bg-[oklch(0.5_0.05_var(--hue))] group-hover:bg-(--primary)
                        outline outline-4 z-50
                        outline-(--card-bg)
@@ -274,52 +274,35 @@ onMount(async () => {
 						</div>
 
 						<!-- post title -->
-						<!-- 2026-10-05：原来是 `whitespace-nowrap text-ellipsis overflow-hidden` 配
-						     内层 span 的 `truncate` —— 标题一律**单行硬切**（「把博客的性能问题
-						     清了一遍」这类长标题在手机上只剩前半截）。
-						     改成**最多两行**：容器去掉 nowrap/ellipsis、换成 items-start，
-						     标题本身用 line-clamp-2（后台文章列表早就是这么处理的，两边口径一致）。 -->
 						<div
-								class="w-[70%] md:max-w-[65%] md:w-[65%] text-left font-bold
+								class="w-[70%] md:max-w-[65%] md:w-[65%] text-left font-semibold leading-snug
                      group-hover:translate-x-1 transition-all group-hover:text-(--primary)
-                     text-75 pr-8 min-w-0 flex items-start gap-2"
+                     text-75 pr-6 min-w-0 flex items-start gap-2"
 						>
 							{#if post.type === 'post'}
-								<span class="px-1.5 py-0.5 text-[10px] bg-amber-500 text-white rounded-md shrink-0 uppercase tracking-wider opacity-80 font-normal">
+								<span class="mt-0.5 px-1.5 py-0.5 text-[11px] leading-none rounded bg-black/[0.06] dark:bg-white/[0.08] text-50 shrink-0 font-medium">
 									文章
 								</span>
 							{:else if post.type === 'moment'}
-								<span class="px-1.5 py-0.5 text-[10px] bg-(--primary) text-white rounded-md shrink-0 uppercase tracking-wider opacity-80 font-normal">
-									{i18n(I18nKey.moments) || 'Moment'}
+								<span class="mt-0.5 px-1.5 py-0.5 text-[11px] leading-none rounded bg-(--primary)/12 text-(--primary) shrink-0 font-medium">
+									{i18n(I18nKey.moments) || '动态'}
 								</span>
 							{:else if post.type === 'bangumi'}
-								<span class="px-1.5 py-0.5 text-[10px] bg-red-500 text-white rounded-md shrink-0 uppercase tracking-wider opacity-80 font-normal">
-									{i18n(I18nKey.bangumi) || 'Record'}
+								<span class="mt-0.5 px-1.5 py-0.5 text-[11px] leading-none rounded bg-black/[0.06] dark:bg-white/[0.08] text-50 shrink-0 font-medium">
+									{i18n(I18nKey.bangumi) || '记录'}
 								</span>
 							{:else if post.type === 'life'}
-								<span class="px-1.5 py-0.5 text-[10px] bg-emerald-600 text-white rounded-md shrink-0 uppercase tracking-wider opacity-80 font-normal">
+								<span class="mt-0.5 px-1.5 py-0.5 text-[11px] leading-none rounded bg-black/[0.06] dark:bg-white/[0.08] text-50 shrink-0 font-medium">
 									生活
 								</span>
-							{/if}
-							{#if post.data.category}
-							<!-- 隐藏分类 -->
-								<!-- <span class="shrink-0 inline-block text-xs font-medium px-1.5 py-0.5 rounded
-								             bg-[oklch(0.95_0.025_var(--hue))] dark:bg-[oklch(0.25_0.025_var(--hue))]
-								             text-(--primary) group-hover:bg-(--primary) group-hover:text-white!
-								             transition-colors">
-									{post.data.category}
-								</span> -->
 							{/if}
 							<span class="line-clamp-2 min-w-0 flex-1">{post.data.title}</span>
 						</div>
 
 						<!-- tag list -->
-						<!-- 2026-10-05：原来是 `whitespace-nowrap text-ellipsis overflow-hidden`
-						     —— 标签串（「#生活 #月度总结」）被切掉后半截。
-						     标签本来就短，改成正常换行；`hidden md:block` 保持不变（窄屏不显示）。 -->
 						<div
-								class="hidden md:block md:w-[15%] text-left text-sm transition
-                     break-words text-30"
+								class="hidden md:block md:w-[15%] text-left text-xs leading-relaxed transition
+                     break-words text-50 pr-2"
 						>
 							{formatTag(post.data.tags)}
 						</div>
