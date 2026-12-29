@@ -117,6 +117,70 @@
 		reader.readAsText(file, "utf-8");
 	}
 
+	// ── 2.5. 客户端自动压图（WebP ≤ 1600px）+ D1 秒传图床 ─────────
+	function fileToDataUrl(file) {
+		return new Promise(function (resolve, reject) {
+			var r = new FileReader();
+			r.onload = function () { resolve(String(r.result || "")); };
+			r.onerror = function () { reject(new Error("读取图片失败")); };
+			r.readAsDataURL(file);
+		});
+	}
+
+	async function compressImage(file) {
+		// GIF 保留动图不重绘（只要不超过 1MB）
+		if (file.type === "image/gif" && file.size <= 1024 * 1024) {
+			var raw = await fileToDataUrl(file);
+			return { data: raw, mime: "image/gif", name: file.name || "image.gif" };
+		}
+		var dataUrl = await fileToDataUrl(file);
+		return new Promise(function (resolve) {
+			var img = new Image();
+			img.onload = function () {
+				var maxW = 1600;
+				var w = img.naturalWidth || img.width;
+				var h = img.naturalHeight || img.height;
+				if (w > maxW) {
+					h = Math.round((h * maxW) / w);
+					w = maxW;
+				}
+				var canvas = document.createElement("canvas");
+				canvas.width = w;
+				canvas.height = h;
+				var ctx = canvas.getContext("2d");
+				ctx.drawImage(img, 0, 0, w, h);
+				var out = canvas.toDataURL("image/webp", 0.82);
+				var mime = "image/webp";
+				if (!out.startsWith("data:image/webp")) {
+					out = canvas.toDataURL("image/jpeg", 0.85);
+					mime = "image/jpeg";
+				}
+				resolve({ data: out, mime: mime, name: file.name || "image.webp" });
+			};
+			img.onerror = function () {
+				resolve({ data: dataUrl, mime: file.type || "image/png", name: file.name || "image.png" });
+			};
+			img.src = dataUrl;
+		});
+	}
+
+	async function uploadImageToD1(file) {
+		var compressed = await compressImage(file);
+		var res = await fetch("/api/d1/images", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(compressed),
+		});
+		var data = await res.json();
+		if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+		return data;
+	}
+
+	global.WBD1Media = {
+		compressImage: compressImage,
+		uploadImage: uploadImageToD1,
+	};
+
 	// ── 3. Vditor 现代编辑器集成（失败自动回退原 textarea） ──────
 	function setEditorValue(val) {
 		var ta = $("content-input");
@@ -193,21 +257,33 @@
 					accept: "image/*",
 					handler: function (files) {
 						if (!files || !files.length) return null;
-						if (typeof global.uploadBodyImageFile === "function") {
-							Array.from(files).forEach(function (f) {
-								global.uploadBodyImageFile(f, function (mdSnippet) {
-									if (vditorInstance && vditorReady) {
-										vditorInstance.insertValue("\n" + mdSnippet + "\n");
-									}
+						var list = Array.from(files);
+						// 优先走 Cloudflare D1 秒传图床：自动压 WebP，0 秒直接显示在编辑器里
+						if (d1Enabled) {
+							global.toast?.("正在上传 " + list.length + " 张图片…", "ok");
+							Promise.all(
+								list.map(function (f) {
+									return uploadImageToD1(f).then(function (res) {
+										var alt = (f.name || "图片").replace(/\.[^/.]+$/, "").replace(/[\[\]]/g, "");
+										if (vditorInstance && vditorReady) {
+											vditorInstance.insertValue("\n![" + alt + "](" + res.url + ")\n");
+										}
+									});
+								}),
+							)
+								.then(function () {
+									global.toast?.("图片已上传并插入 ✓（秒级生效）", "ok");
+								})
+								.catch(function (e) {
+									global.toast?.("图片上传失败：" + e.message, "err");
 								});
-							});
 							return null;
 						}
-						// 兼容旧版：调用页面已有上传按钮
+						// 未启用 D1 时回退原有 GitHub 仓库上传
 						var input = $("body-file");
 						if (input && typeof DataTransfer !== "undefined") {
 							var dt = new DataTransfer();
-							dt.items.add(files[0]);
+							dt.items.add(list[0]);
 							input.files = dt.files;
 							input.dispatchEvent(new Event("change"));
 						}
@@ -393,6 +469,36 @@
 		bindDrawerEvents();
 		mountVditor();
 		probeD1();
+
+		// 封面上传接管：启用 D1 时直接秒传到 D1 并立刻显示预览（免等仓库重建）
+		var coverFile = $("cover-file");
+		if (coverFile) {
+			coverFile.addEventListener("change", function (e) {
+				if (!d1Enabled) return;
+				var f = coverFile.files && coverFile.files[0];
+				if (!f) return;
+				e.stopImmediatePropagation();
+				var btn = $("cover-upload-btn");
+				if (btn) { btn.disabled = true; btn.textContent = "上传中…"; }
+				uploadImageToD1(f)
+					.then(function (res) {
+						if ($("cover-input")) {
+							$("cover-input").value = res.url;
+							$("cover-input").dispatchEvent(new Event("input", { bubbles: true }));
+						}
+						updateMetaPills();
+						if (typeof global.refreshDerived === "function") global.refreshDerived();
+						global.toast?.("封面已上传 ✓（秒级生效）", "ok");
+					})
+					.catch(function (err) {
+						global.toast?.("封面上传失败：" + err.message, "err");
+					})
+					.finally(function () {
+						coverFile.value = "";
+						if (btn) { btn.disabled = false; btn.textContent = "上传图片"; }
+					});
+			}, true);
+		}
 
 		var mdFile = $("import-md-file");
 		if (mdFile) {

@@ -54,6 +54,16 @@ async function ensureSchema(db) {
 			CREATE INDEX IF NOT EXISTS idx_moments_published
 			ON moments(pinned DESC, published DESC)
 		`),
+		db.prepare(`
+			CREATE TABLE IF NOT EXISTS images (
+				id TEXT PRIMARY KEY,
+				name TEXT NOT NULL DEFAULT '',
+				mime TEXT NOT NULL DEFAULT 'image/webp',
+				size INTEGER NOT NULL DEFAULT 0,
+				data TEXT NOT NULL,
+				created TEXT NOT NULL
+			)
+		`),
 	]);
 	schemaReady = true;
 }
@@ -327,6 +337,117 @@ export async function handleD1Api(request, env) {
 		if (method === "DELETE") {
 			if (!idParam) return json({ error: "缺少动态 ID" }, 400);
 			await env.DB.prepare("DELETE FROM moments WHERE id = ?").bind(idParam).run();
+			return json({ ok: true, id: idParam });
+		}
+
+		return json({ error: "method not allowed" }, 405);
+	}
+
+	// 4. D1 秒传图床：
+	//    GET  /api/d1/img/:id   → 公开读取图片二进制（长缓存 1 年，上传即刻可见，免等重建）
+	//    GET  /api/d1/images    → 后台列出已上传的 D1 图片
+	//    POST /api/d1/images    → 后台上传图片（base64，自动按内容哈希去重，单张上限 1.2 MB）
+	//    DELETE /api/d1/images/:id → 后台删除图片
+	if (subpath.startsWith("img/") && method === "GET") {
+		const rawId = decodeURIComponent(subpath.slice("img/".length));
+		const id = rawId.replace(/\.[a-z0-9]+$/i, "");
+		if (!id) return new Response("Not Found", { status: 404 });
+		const row = await env.DB.prepare(
+			"SELECT mime, data FROM images WHERE id = ? LIMIT 1",
+		)
+			.bind(id)
+			.first();
+		if (!row || !row.data) return new Response("Not Found", { status: 404 });
+		const binStr = atob(row.data);
+		const bytes = new Uint8Array(binStr.length);
+		for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+		return new Response(bytes, {
+			status: 200,
+			headers: {
+				"Content-Type": row.mime || "image/webp",
+				"Cache-Control": "public, max-age=31536000, immutable",
+				"X-Content-Type-Options": "nosniff",
+			},
+		});
+	}
+
+	if (subpath === "images" || subpath.startsWith("images/")) {
+		const idParam = subpath === "images"
+			? ""
+			: decodeURIComponent(subpath.slice("images/".length)).replace(/\.[a-z0-9]+$/i, "");
+
+		if (!(await verifySession(request, env))) {
+			return json({ error: "unauthorized" }, 401);
+		}
+
+		if (method === "GET") {
+			const { results } = await env.DB.prepare(
+				"SELECT id, name, mime, size, created FROM images ORDER BY created DESC LIMIT 200",
+			).all();
+			const list = (results || []).map((r) => {
+				const ext = (r.mime || "image/webp").split("/")[1]?.replace("jpeg", "jpg") || "webp";
+				return {
+					id: r.id,
+					name: r.name,
+					mime: r.mime,
+					size: r.size,
+					created: r.created,
+					url: `/api/d1/img/${r.id}.${ext}`,
+				};
+			});
+			return json({ enabled: true, images: list });
+		}
+
+		if (method === "POST") {
+			let body;
+			try {
+				body = await request.json();
+			} catch {
+				return json({ error: "请求体不是合法 JSON" }, 400);
+			}
+			const base64 = String(body.data || "").replace(/^data:[^;]+;base64,/, "").trim();
+			const mime = String(body.mime || "image/webp").trim();
+			const name = String(body.name || "image.webp").trim().slice(0, 120);
+			if (!base64) return json({ error: "缺少图片数据" }, 400);
+			if (!/^image\/(webp|png|jpeg|jpg|gif|avif)$/i.test(mime)) {
+				return json({ error: "不支持的图片格式" }, 400);
+			}
+			const approxBytes = Math.floor((base64.length * 3) / 4);
+			if (approxBytes > 1200 * 1024) {
+				return json({ error: "单张图片压缩后不能超过 1.2 MB" }, 413);
+			}
+
+			// 按内容 SHA-256 前 16 位做 ID，同图自动去重
+			const digest = await crypto.subtle.digest(
+				"SHA-256",
+				new TextEncoder().encode(base64),
+			);
+			const id = Array.from(new Uint8Array(digest))
+				.slice(0, 8)
+				.map((b) => b.toString(16).padStart(2, "0"))
+				.join("");
+			const ext = mime.split("/")[1].replace("jpeg", "jpg");
+			const created = new Date().toISOString();
+
+			await env.DB.prepare(
+				`INSERT OR IGNORE INTO images (id, name, mime, size, data, created)
+				 VALUES (?, ?, ?, ?, ?, ?)`,
+			)
+				.bind(id, name, mime, approxBytes, base64, created)
+				.run();
+
+			return json({
+				ok: true,
+				id,
+				name,
+				size: approxBytes,
+				url: `/api/d1/img/${id}.${ext}`,
+			});
+		}
+
+		if (method === "DELETE") {
+			if (!idParam) return json({ error: "缺少图片 ID" }, 400);
+			await env.DB.prepare("DELETE FROM images WHERE id = ?").bind(idParam).run();
 			return json({ ok: true, id: idParam });
 		}
 

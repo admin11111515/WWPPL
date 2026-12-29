@@ -924,13 +924,81 @@ import { uiIcon } from "@/constants/ui-icons";
   <script is:inline>
     (function () {
       var btn = document.getElementById("d1-moment-btn");
-      if (!btn) return;
+      var d1On = false;
       fetch("/api/d1/status")
         .then(function (r) { return r.json(); })
         .then(function (d) {
-          if (d && d.enabled) btn.classList.remove("hidden");
+          d1On = Boolean(d && d.enabled);
+          if (d1On && btn) btn.classList.remove("hidden");
         })
         .catch(function () {});
+
+      function compressForD1(file) {
+        return new Promise(function (resolve, reject) {
+          var reader = new FileReader();
+          reader.onerror = function () { reject(new Error("读取图片失败")); };
+          reader.onload = function () {
+            var dataUrl = String(reader.result || "");
+            if (file.type === "image/gif" && file.size <= 1024 * 1024) {
+              return resolve({ data: dataUrl, mime: "image/gif", name: file.name || "image.gif" });
+            }
+            var img = new Image();
+            img.onload = function () {
+              var maxW = 1600, w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+              if (w > maxW) { h = Math.round((h * maxW) / w); w = maxW; }
+              var c = document.createElement("canvas");
+              c.width = w; c.height = h;
+              c.getContext("2d").drawImage(img, 0, 0, w, h);
+              var out = c.toDataURL("image/webp", 0.82);
+              var mime = out.startsWith("data:image/webp") ? "image/webp" : "image/jpeg";
+              if (mime === "image/jpeg") out = c.toDataURL("image/jpeg", 0.85);
+              resolve({ data: out, mime: mime, name: file.name || "image.webp" });
+            };
+            img.onerror = function () { resolve({ data: dataUrl, mime: file.type || "image/png", name: file.name || "image.png" }); };
+            img.src = dataUrl;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      // 启用 D1 时接管朋友圈图片上传：自动压 WebP 秒传到 D1，立刻可见
+      var imgFile = document.getElementById("moment-img-file");
+      if (imgFile) {
+        imgFile.addEventListener("change", function (e) {
+          if (!d1On) return;
+          var files = imgFile.files ? Array.from(imgFile.files) : [];
+          if (!files.length) return;
+          e.stopImmediatePropagation();
+          var statusEl = document.getElementById("moment-img-status");
+          if (statusEl) statusEl.textContent = "正在秒传 " + files.length + " 张图片…";
+          Promise.all(files.map(function (f) {
+            return compressForD1(f).then(function (payload) {
+              return fetch("/api/d1/images", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+              }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || ("HTTP " + r.status)); return j; }); });
+            });
+          }))
+            .then(function (results) {
+              results.forEach(function (res) {
+                if (typeof window.addImageUrl === "function") {
+                  window.addImageUrl(res.url);
+                } else if (Array.isArray(window.currentImages)) {
+                  window.currentImages.push(res.url);
+                  if (typeof window.renderImages === "function") window.renderImages();
+                }
+              });
+              if (statusEl) statusEl.textContent = "已秒传 " + results.length + " 张图片 ✓";
+              if (typeof toast === "function") toast("图片已秒传 ✓", "ok");
+            })
+            .catch(function (err) {
+              if (statusEl) statusEl.textContent = "上传失败：" + err.message;
+              if (typeof toast === "function") toast("图片上传失败：" + err.message, "err");
+            })
+            .finally(function () { imgFile.value = ""; });
+        }, true);
+      }
 
       window.submitMomentToD1 = async function () {
         var content = (document.getElementById("content-input")?.value || "").trim();
