@@ -44,6 +44,7 @@ import Layout from "./Layout.astro";
 
 import "@/styles/markdown.css";
 import "@/styles/expressive-code.css";
+import "@/styles/article-reader.css";
 
 interface Props {
 	title?: string;
@@ -932,6 +933,7 @@ const fullscreenCarouselInterval = Math.max(
                     id="swup-container"
                     class="transition-main overflow-clip"
                     data-current-post-category={postCategory || ""}
+                    data-post-page={isPostPage ? "true" : "false"}
                     tabindex="-1"
                 >
                 {/* 携带网格布局类名，用于JS更新父容器 */}
@@ -975,7 +977,7 @@ const fullscreenCarouselInterval = Math.max(
                 </div>
             )}
 
-            <div class={footerClassName}>
+            <div id="site-footer" class={footerClassName}>
                 <Footer></Footer>
             </div>
         </div>
@@ -988,6 +990,11 @@ const fullscreenCarouselInterval = Math.max(
 </div>
 
 <FloatingControls headings={headings} />
+
+<script>
+  import { initArticleReader } from "@/utils/reading-scroll";
+  initArticleReader();
+</script>
 
 </Layout>
 

@@ -5,6 +5,10 @@
 
 import I18nKey from "@/i18n/i18nKey";
 import { i18n } from "@/i18n/translation";
+import {
+	getReadingScrollContainer,
+	scrollToReadingTarget,
+} from "@/utils/reading-scroll";
 
 export interface TOCConfig {
 	contentId: string;
@@ -22,6 +26,18 @@ export class TOCManager {
 	private contentId: string;
 	private indicatorId: string;
 	private scrollOffset: number;
+	private scrollFrame = 0;
+	private onScroll = () => {
+		if (this.scrollFrame) return;
+		this.scrollFrame = requestAnimationFrame(() => {
+			this.scrollFrame = 0;
+			this.updateActiveState();
+		});
+	};
+	private onScrollRootChange = () => {
+		this.setupObserver();
+		this.updateActiveState();
+	};
 
 	constructor(config: TOCConfig) {
 		this.contentId = config.contentId;
@@ -219,11 +235,15 @@ export class TOCManager {
 	private getVisibleHeadingIds(): string[] {
 		const headings = this.getAllHeadings();
 		const visibleHeadingIds: string[] = [];
+		const readerRect = getReadingScrollContainer()?.getBoundingClientRect();
+		const viewportTop = readerRect?.top ?? 0;
+		const viewportBottom = readerRect?.bottom ?? window.innerHeight;
 
 		headings.forEach((heading) => {
 			if (heading.id) {
 				const rect = heading.getBoundingClientRect();
-				const isVisible = rect.top < window.innerHeight && rect.bottom > 0;
+				const isVisible =
+					rect.top < viewportBottom && rect.bottom > viewportTop;
 
 				if (isVisible) {
 					visibleHeadingIds.push(heading.id);
@@ -239,7 +259,7 @@ export class TOCManager {
 			headings.forEach((heading) => {
 				if (heading.id) {
 					const rect = heading.getBoundingClientRect();
-					const distance = Math.abs(rect.top);
+					const distance = Math.abs(rect.top - viewportTop);
 
 					if (distance < minDistance) {
 						minDistance = distance;
@@ -374,15 +394,7 @@ export class TOCManager {
 		const targetElement = document.getElementById(id);
 
 		if (targetElement) {
-			const targetTop =
-				targetElement.getBoundingClientRect().top +
-				window.pageYOffset -
-				this.scrollOffset;
-
-			window.scrollTo({
-				top: targetTop,
-				behavior: "smooth",
-			});
+			scrollToReadingTarget(targetElement, "smooth", this.scrollOffset);
 		}
 	}
 
@@ -401,6 +413,7 @@ export class TOCManager {
 				this.updateActiveState();
 			},
 			{
+				root: getReadingScrollContainer(),
 				rootMargin: "0px 0px 0px 0px",
 				threshold: 0,
 			},
@@ -426,6 +439,13 @@ export class TOCManager {
 	 * 清理
 	 */
 	public cleanup(): void {
+		document.removeEventListener("scroll", this.onScroll, true);
+		document.removeEventListener(
+			"reading:scroll-root-change",
+			this.onScrollRootChange,
+		);
+		cancelAnimationFrame(this.scrollFrame);
+		this.scrollFrame = 0;
 		if (this.observer) {
 			this.observer.disconnect();
 			this.observer = null;
@@ -440,6 +460,14 @@ export class TOCManager {
 	 * 初始化
 	 */
 	public init(): void {
+		document.addEventListener("scroll", this.onScroll, {
+			capture: true,
+			passive: true,
+		});
+		document.addEventListener(
+			"reading:scroll-root-change",
+			this.onScrollRootChange,
+		);
 		this.updateTOCContent();
 		this.bindClickEvents();
 		this.setupObserver();

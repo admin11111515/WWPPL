@@ -15,8 +15,6 @@
     window.__wwpplScrollProgressBound = true;
 
     let progressBar = null;
-    let cachedScrollHeight = 0;
-    let cachedClientHeight = 0;
 
     const throttle = function(func, delay) {
         let timeoutId;
@@ -46,13 +44,12 @@
                 if (!progressBar) return;
             }
 
-            if (cachedScrollHeight === 0 || cachedClientHeight === 0) {
-                cachedScrollHeight = document.documentElement.scrollHeight;
-                cachedClientHeight = document.documentElement.clientHeight;
-            }
-
-            const totalHeight = cachedScrollHeight - cachedClientHeight;
-            const scrollTop = document.documentElement.scrollTop || document.body.scrollTop;
+            const reader = window.matchMedia('(min-width: 1024px)').matches &&
+                document.body.classList.contains('article-reader-page') &&
+                document.getElementById('swup-container');
+            const root = reader || document.documentElement;
+            const totalHeight = root.scrollHeight - root.clientHeight;
+            const scrollTop = root.scrollTop;
             const progress = totalHeight > 0 ? (scrollTop / totalHeight) * 100 : 0;
 
             if (progressBar) {
@@ -62,8 +59,7 @@
     }
 
     function handleResize() {
-        cachedScrollHeight = 0;
-        cachedClientHeight = 0;
+        handleScroll();
     }
 
     const throttledHandleScroll = throttle(handleScroll, 50);
@@ -73,14 +69,16 @@
         handleScroll();
 
         // Add scroll listener
-        window.addEventListener('scroll', throttledHandleScroll, { passive: true });
+        document.addEventListener('scroll', throttledHandleScroll, { capture: true, passive: true });
 
         // Add resize listener
         window.addEventListener('resize', handleResize, { passive: true });
     }
 
-    // 每次跳转后页面高度变了，把缓存作废，下次滚动重新量
+    // 切页后按当前页面的滚动容器重新计算。
     document.addEventListener('swup:content:replace', handleResize);
+    document.addEventListener('reading:scroll-root-change', handleScroll);
+    document.addEventListener('swup:page:view', handleScroll);
 
     // Ensure DOM is fully loaded before initialization
     if (document.readyState === 'loading') {

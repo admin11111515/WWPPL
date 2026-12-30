@@ -16,7 +16,10 @@ import { i18n } from "@/i18n/translation";
 <script is:raw is:inline>
   function backToTop() {
     // 直接使用原生滚动，避免OverlayScrollbars冲突
-    window.scroll({ top: 0, behavior: "smooth" });
+    const reader = window.matchMedia("(min-width: 1024px)").matches &&
+      document.body.classList.contains("article-reader-page") &&
+      document.getElementById("swup-container");
+    (reader || window).scrollTo({ top: 0, behavior: "smooth" });
   }
 
   // 响应式返回顶部按钮管理器
@@ -35,8 +38,10 @@ import { i18n } from "@/i18n/translation";
 
       setupScrollListener() {
         const updateVisibility = () => {
-          const scrollTop =
-            window.pageYOffset || document.documentElement.scrollTop;
+          const reader = window.matchMedia("(min-width: 1024px)").matches &&
+            document.body.classList.contains("article-reader-page") &&
+            document.getElementById("swup-container");
+          const scrollTop = reader ? reader.scrollTop : window.scrollY;
 
           // 当滚动超过200px时显示按钮
           if (scrollTop > 200) {
@@ -46,7 +51,10 @@ import { i18n } from "@/i18n/translation";
           }
         };
 
-        window.addEventListener("scroll", updateVisibility, { passive: true });
+        document.addEventListener("scroll", updateVisibility, { capture: true, passive: true });
+        document.addEventListener("reading:scroll-root-change", updateVisibility);
+        document.addEventListener("swup:page:view", updateVisibility);
+        updateVisibility();
       }
     };
   }
