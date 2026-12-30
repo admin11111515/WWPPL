@@ -394,7 +394,7 @@ html.is-page-transitioning .banner-home-text-overlay {
 }
 
 /* 当banner被禁用时的布局样式 */
-.no-banner-layout {
+.w-full.z-30.pointer-events-none.no-banner-layout {
     top: 5.5rem !important;
     min-height: calc(100vh - 5.5rem) !important;
 }

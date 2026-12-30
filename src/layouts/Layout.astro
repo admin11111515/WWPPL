@@ -882,6 +882,20 @@ const siteLang = lang.replace("_", "-");
   }
 
   @layer utilities {
+    body {
+      --content-sticky-top: 1rem;
+    }
+
+    body.sticky-navbar {
+      --content-sticky-top: 5.5rem;
+    }
+
+    #category-bar-wrapper {
+      top: var(--content-sticky-top);
+      margin-bottom: 1rem;
+    }
+
+    .enable-banner #category-bar-wrapper,
     .enable-banner #sidebar-sticky {
       top: calc(1rem - var(--banner-height-extend)) !important;
     }
@@ -892,6 +906,7 @@ const siteLang = lang.replace("_", "-");
       top: calc(1rem - var(--banner-height-extend)) !important;
     }
 
+    body.enable-banner.sticky-navbar #category-bar-wrapper,
     body.enable-banner.sticky-navbar #sidebar-sticky,
     body.enable-banner.sticky-navbar #left-sidebar-sticky,
     body.enable-banner.sticky-navbar #right-sidebar-sticky {
@@ -928,42 +943,52 @@ const siteLang = lang.replace("_", "-");
     html[data-wallpaper-mode="overlay"] body.sticky-navbar #sidebar-sticky,
     html[data-wallpaper-mode="overlay"] body.sticky-navbar #left-sidebar-sticky,
     html[data-wallpaper-mode="overlay"] body.sticky-navbar #right-sidebar-sticky,
+    body.sticky-navbar.no-banner-layout #category-bar-wrapper,
     body.sticky-navbar.no-banner-layout #sidebar-sticky,
     body.sticky-navbar.no-banner-layout #left-sidebar-sticky,
     body.sticky-navbar.no-banner-layout #right-sidebar-sticky {
       top: 5.5rem !important;
     }
-  }
+    /* Keep responsive !important overrides in the same layer as desktop rules. */
+    @media (max-width: 1023px) {
+      body.enable-banner:not(.lg\:is-home) #main-grid {
+        transform: none !important;
+      }
 
-  @media (max-width: 1023px) {
-    body.enable-banner:not(.lg\:is-home) #main-grid {
-      transform: none !important;
-    }
+      body.enable-banner:not(.lg\:is-home) #top-row {
+        height: auto !important;
+      }
 
-    body.enable-banner:not(.lg\:is-home) #top-row {
-      height: auto !important;
-    }
+      body.enable-banner:not(.lg\:is-home) #category-bar-wrapper,
+      body.enable-banner:not(.lg\:is-home) #sidebar-sticky,
+      body.enable-banner:not(.lg\:is-home) #left-sidebar-sticky,
+      body.enable-banner:not(.lg\:is-home) #right-sidebar-sticky {
+        top: 1rem !important;
+      }
 
-    body.enable-banner:not(.lg\:is-home) #sidebar-sticky,
-    body.enable-banner:not(.lg\:is-home) #left-sidebar-sticky,
-    body.enable-banner:not(.lg\:is-home) #right-sidebar-sticky {
-      top: 1rem !important;
-    }
+      body.enable-banner.sticky-navbar:not(.lg\:is-home) #category-bar-wrapper,
+      body.enable-banner.sticky-navbar:not(.lg\:is-home) #sidebar-sticky,
+      body.enable-banner.sticky-navbar:not(.lg\:is-home) #left-sidebar-sticky,
+      body.enable-banner.sticky-navbar:not(.lg\:is-home) #right-sidebar-sticky {
+        top: 5.5rem !important;
+      }
 
-    html[data-wallpaper-mode="none"] body.sticky-navbar #sidebar-sticky,
-    html[data-wallpaper-mode="none"] body.sticky-navbar #left-sidebar-sticky,
-    html[data-wallpaper-mode="none"] body.sticky-navbar #right-sidebar-sticky,
-    html[data-wallpaper-mode="overlay"] body.sticky-navbar #sidebar-sticky,
-    html[data-wallpaper-mode="overlay"] body.sticky-navbar #left-sidebar-sticky,
-    html[data-wallpaper-mode="overlay"] body.sticky-navbar #right-sidebar-sticky,
-    body.sticky-navbar.no-banner-layout #sidebar-sticky,
-    body.sticky-navbar.no-banner-layout #left-sidebar-sticky,
-    body.sticky-navbar.no-banner-layout #right-sidebar-sticky {
-      top: 5.5rem !important;
-    }
+      html[data-wallpaper-mode="none"] body.sticky-navbar #sidebar-sticky,
+      html[data-wallpaper-mode="none"] body.sticky-navbar #left-sidebar-sticky,
+      html[data-wallpaper-mode="none"] body.sticky-navbar #right-sidebar-sticky,
+      html[data-wallpaper-mode="overlay"] body.sticky-navbar #sidebar-sticky,
+      html[data-wallpaper-mode="overlay"] body.sticky-navbar #left-sidebar-sticky,
+      html[data-wallpaper-mode="overlay"] body.sticky-navbar #right-sidebar-sticky,
+      body.sticky-navbar.no-banner-layout #category-bar-wrapper,
+      body.sticky-navbar.no-banner-layout #sidebar-sticky,
+      body.sticky-navbar.no-banner-layout #left-sidebar-sticky,
+      body.sticky-navbar.no-banner-layout #right-sidebar-sticky {
+        top: 5.5rem !important;
+      }
 
-    body.sticky-navbar #top-row {
-      height: 4.5rem !important;
+      body.sticky-navbar #top-row {
+        height: 4.5rem !important;
+      }
     }
   }
 </style>

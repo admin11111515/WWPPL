@@ -19,7 +19,7 @@ const categoriesUrl = getCategoryPageUrl();
 ---
 
 <div
-  class="card-base category-bar p-3 onload-animation backdrop-blur-md shadow-xs"
+  class="card-base category-bar p-3 backdrop-blur-md shadow-xs"
   id="category-bar"
   data-home-path={homeUrl}
   data-archive-path={archiveUrl}
@@ -89,7 +89,11 @@ const categoriesUrl = getCategoryPageUrl();
 
 <style>
   .category-bar {
-    margin-bottom: 1rem;
+    margin-bottom: 0;
+  }
+  :global(#category-bar) {
+    /* Composite translucent theme colors over the page, rather than moving text. */
+    background: linear-gradient(var(--card-bg), var(--card-bg)), var(--page-bg) !important;
   }
   .category-divider {
     width: 1px;
@@ -204,6 +208,20 @@ const categoriesUrl = getCategoryPageUrl();
 </style>
 
 <script>
+  // This bar persists across Swup visits. Track its real responsive height once.
+  const categoryBar = document.getElementById("category-bar-wrapper");
+  if (categoryBar && !categoryBar.dataset.heightObserved) {
+    categoryBar.dataset.heightObserved = "true";
+    const updateHeight = () => {
+      document.documentElement.style.setProperty(
+        "--category-bar-height",
+        `${categoryBar.getBoundingClientRect().height}px`,
+      );
+    };
+    new ResizeObserver(updateHeight).observe(categoryBar);
+    updateHeight();
+  }
+
   let delayedCategoryBarScrollTimer: number | undefined;
 
   function getCategoryBarState(bar: HTMLElement, currentUrl: URL) {
