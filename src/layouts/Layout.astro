@@ -890,9 +890,23 @@ const siteLang = lang.replace("_", "-");
       --content-sticky-top: 5.5rem;
     }
 
+    #main-content-column {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    #main-content-column > * {
+      flex-shrink: 0;
+    }
+
     #category-bar-wrapper {
       top: var(--content-sticky-top);
-      margin-bottom: 1rem;
+    }
+
+    /* Focus and native #swup-container jumps must also clear the category bar. */
+    #swup-container {
+      scroll-margin-top: calc(var(--content-sticky-top) + var(--category-bar-height, 0px) + 1rem);
     }
 
     .enable-banner #category-bar-wrapper,

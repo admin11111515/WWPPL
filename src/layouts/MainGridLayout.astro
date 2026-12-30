@@ -924,7 +924,7 @@ const fullscreenCarouselInterval = Math.max(
             )}
                     
             {/* 主内容区包装器 - 包含静态栏位和swup容器，作为单个grid item */}
-            <div class={staticBarClass}>
+            <div id="main-content-column" class={staticBarClass}>
                 {/* 分类栏与侧栏共享吸顶偏移，留在 Swup 动画容器之外。 */}
                 {shouldRenderCategoryBar && <div id="category-bar-wrapper" class="sticky top-22 z-30"><CategoryBar currentPostCategory={postCategory} /></div>}
                 {/* 主内容区 - 始终渲染，确保 Swup 容器存在 */}
